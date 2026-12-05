@@ -94,9 +94,15 @@ export type Stage = { stage: string; calls: number; input_tokens: number; output
 export type Usage = { input_tokens: number; output_tokens: number; images: number; credits: number; stages: Stage[] };
 /** Bulle posée par le moteur de bulles : son texte reste modifiable (« p2l1 » = case 2, réplique 1). */
 export type BalloonText = { id: string; kind: "speech" | "thought" | "shout" | "caption"; text: string };
-export type PageItem = { id: string; number: number; status?: "pending" | "done" | "failed"; url?: string | null; attempts?: number; editor_note?: string; texts?: BalloonText[] };
+export type PageItem = {
+  id: string; number: number; status?: "pending" | "done" | "failed"; url?: string | null; attempts?: number; editor_note?: string; texts?: BalloonText[];
+  /** Traductions en un clic : la même page relettrée dans une autre langue. */
+  translations?: Record<string, { url: string | null; texts: BalloonText[] }>;
+};
+export type TranslationState = { status: "pending" | "done" | "failed"; error?: string };
 /** lettering : « ia » = texte dessiné par le dessinateur ; « moteur » = bulles posées par MangaStudio. */
-export type Episode = EpisodeItem & { series_id?: string; error?: string | null; pages: PageItem[]; usage?: Usage | null; share_url?: string | null; lettering?: "ia" | "moteur" };
+export type Episode = EpisodeItem & { series_id?: string; error?: string | null; pages: PageItem[]; usage?: Usage | null; share_url?: string | null; lettering?: "ia" | "moteur";
+  language?: string; translations?: Record<string, TranslationState> };
 
 export type PlanOffer = Plan & { credits: number; price_usd_cents: number; price_xaf: number };
 export type PackOffer = { id: "pack15" | "pack25" | "pack"; credits: number; price_usd_cents: number; price_xaf: number };

@@ -169,6 +169,8 @@ class Episode(Base):
     # Qui pose le texte : "ia" (le dessinateur, mode historique) ou "moteur" (MangaStudio pose les bulles).
     # Fixé au lancement : changer le réglage ne touche pas un épisode en cours.
     lettering: Mapped[str] = mapped_column(String(10), default="ia", server_default="ia")
+    # Traductions en un clic (moteur de bulles) : {"en": {"status": "pending|done|failed", "error": ""}}.
+    translations: Mapped[dict | None] = mapped_column(JSON, nullable=True)
 
     series: Mapped[Series] = relationship(back_populates="episodes")
     pages: Mapped[list["Page"]] = relationship(back_populates="episode", order_by="Page.number")

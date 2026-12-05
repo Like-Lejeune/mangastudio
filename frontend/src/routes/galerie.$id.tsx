@@ -8,7 +8,9 @@ import { BoutonJaime } from "@/components/galerie/BoutonJaime";
 import { btnClass, Container, ErrorNote } from "@/components/ink";
 import { useToken } from "@/lib/session";
 import { cn } from "@/lib/utils";
-import { tr } from "@/lib/i18n";
+import { getLang, tr } from "@/lib/i18n";
+import { useState } from "react";
+import { ChoixVersion } from "@/components/ChoixVersion";
 
 export const Route = createFileRoute("/galerie/$id")({
   head: () => ({ meta: [{ title: tr("À lire — MangaStudio", "Read — MangaStudio") }] }),
@@ -20,6 +22,11 @@ function Lecture() {
   const token = useToken();
   const { data: h, error, isLoading } = useQuery({ queryKey: ["galerie", "histoire", id, !!token], queryFn: () => api<Histoire>(`/gallery/${id}`) });
   const style = h?.style ? styleParId(h.style)?.nom : undefined;
+  const [version, setVersion] = useState<string | null>(null);
+  const langues = h?.languages ?? [];
+  // Par défaut : la langue du site si le chapitre y est traduit, sinon la version d'origine.
+  const vue = version ?? (langues.includes(getLang()) ? getLang() : langues[0] ?? "fr");
+  const urls = h ? h.page_urls_by_lang?.[vue] ?? h.page_urls : [];
 
   return (
     <Container className="max-w-[900px]">
@@ -42,10 +49,11 @@ function Lecture() {
             <p className="mt-2 text-encre-douce">{tr("par ", "by ")}<b className="text-encre">{h.author}</b>{style && <> · {tr("style", "style")} {style}</>} · {h.pages} pages</p>
             {h.premise && <p className="mt-4 max-w-2xl text-[17px] leading-7">{h.premise}</p>}
             <div className="mt-5"><BoutonJaime id={h.id} likes={h.likes} liked={h.liked} mine={h.is_author} grand /></div>
+            <ChoixVersion className="mt-5" langues={h.languages ?? []} valeur={vue} onChange={setVersion} />
           </header>
           <ol className="flex flex-col gap-6">
-            {h.page_urls.map((u, i) => (
-              <li key={u}><img src={u} alt={tr(`Page ${i + 1} sur ${h.page_urls.length}`, `Page ${i + 1} of ${h.page_urls.length}`)} loading={i < 2 ? "eager" : "lazy"} className="w-full rounded-[4px] border-2 border-encre bg-bulle" /></li>
+            {urls.map((u, i) => (
+              <li key={u}><img src={u} alt={tr(`Page ${i + 1} sur ${urls.length}`, `Page ${i + 1} of ${urls.length}`)} loading={i < 2 ? "eager" : "lazy"} className="w-full rounded-[4px] border-2 border-encre bg-bulle" /></li>
             ))}
           </ol>
           <div className="mt-10 flex flex-col items-center gap-4 rounded-[8px] border-2 border-encre bg-bulle p-6 text-center shadow-ink">

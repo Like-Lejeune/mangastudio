@@ -1,5 +1,6 @@
 """Moteur de bulles : rendu, placement, bêta par compte, édition des textes, comparaison des coûts.
 Le mode historique (« ia ») ne doit pas bouger."""
+import asyncio
 import io
 
 from PIL import Image, ImageChops, ImageDraw
@@ -167,3 +168,72 @@ async def test_reglage_global(client, monkeypatch):
     assert (await _episode(client, h))["lettering"] == "moteur"
     monkeypatch.setattr(get_settings(), "lettering_engine", "off")
     assert (await _episode(client, h))["lettering"] == "ia"
+
+
+async def _translated(client, h, eid, lang):
+    for _ in range(200):
+        ep = (await client.get(f"/episodes/{eid}", headers=h)).json()
+        if ep["translations"].get(lang, {}).get("status") in ("done", "failed"):
+            return ep
+        await asyncio.sleep(0.05)
+    raise AssertionError("traduction jamais terminée")
+
+
+async def test_traduction_en_un_clic(client, monkeypatch):
+    from app.config import get_settings
+    from app.providers.base import TextResult, Usage
+    from app.providers.fake import FakeText
+    original = FakeText.json
+
+    async def traducteur(self, **kw):
+        if kw["schema_name"] != "translation":
+            return await original(self, **kw)
+        ids = kw["schema"]["properties"]["lines"]["items"]["properties"]["id"]["enum"]
+        return TextResult({"lines": [{"id": i, "text": f"Hello number {n}!"} for n, i in enumerate(ids)]}, Usage(input_tokens=100, output_tokens=40))
+
+    monkeypatch.setattr(FakeText, "json", traducteur)
+    monkeypatch.setattr("app.providers.fake.FakeImage.draw", _png_draw)
+    monkeypatch.setattr(get_settings(), "lettering_engine", "all")
+    h = await account(client, "traduction@test.cm")
+    ep = await _episode(client, h)
+    eid = ep["id"]
+    assert ep["language"] == "fr" and ep["translations"] == {}
+    assert (await client.post(f"/episodes/{eid}/translate", headers=h, json={"language": "fr"})).status_code == 422
+    assert (await client.post(f"/episodes/{eid}/translate", headers=h, json={"language": "de"})).status_code == 422
+    r = await client.post(f"/episodes/{eid}/translate", headers=h, json={"language": "en"})
+    assert r.status_code == 202, r.text
+    ep = await _translated(client, h, eid, "en")
+    assert ep["translations"]["en"]["status"] == "done", ep["translations"]
+    p = ep["pages"][0]
+    en = p["translations"]["en"]
+    assert en["url"] and en["url"] != p["url"] and len(en["texts"]) == len(p["texts"])
+    assert en["texts"][0]["text"].startswith("Hello number")
+    assert "translation" in {s["stage"] for s in ep["usage"]["stages"]}
+    async with SessionLocal() as s:
+        row = await s.get(Page, p["id"])
+        assert await storage.load(row.image_path) != await storage.load(row.layout["translations"]["en"]["path"])
+
+    # Correction de la version anglaise seulement ; l'original ne bouge pas.
+    first = en["texts"][0]["id"]
+    r = await client.put(f"/pages/{p['id']}/texts?lang=en", headers=h, json={"texts": {first: "Did you hear that?"}})
+    assert r.status_code == 200, r.text
+    ep2 = (await client.get(f"/episodes/{eid}", headers=h)).json()
+    assert ep2["pages"][0]["translations"]["en"]["texts"][0]["text"] == "Did you hear that?"
+    assert ep2["pages"][0]["texts"] == p["texts"] and ep2["pages"][0]["url"] == p["url"]
+
+    # Lien public : choix de la langue ; PDF dans la langue demandée.
+    url = (await client.post(f"/episodes/{eid}/share", json={"enabled": True}, headers=h)).json()["url"]
+    token = url.rsplit("/", 1)[-1]
+    fr_page = (await client.get(f"/lire/{token}")).text
+    en_page = (await client.get(f"/lire/{token}?lang=en")).text
+    assert 'lang="fr"' in fr_page and "Lire en" in fr_page and "?lang=en" in fr_page
+    assert 'lang="en"' in en_page and ep2["pages"][0]["translations"]["en"]["url"] in en_page
+    r = await client.get(f"/episodes/{eid}/pdf?lang=en", headers=h)
+    assert r.status_code == 200 and r.content[:5] == b"%PDF-"
+
+
+async def test_traduction_reservee_au_moteur(client):
+    h = await account(client, "pas.de.traduction@test.cm")
+    ep = await _episode(client, h)
+    r = await client.post(f"/episodes/{ep['id']}/translate", headers=h, json={"language": "en"})
+    assert r.status_code == 409

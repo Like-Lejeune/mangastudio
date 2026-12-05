@@ -5,14 +5,14 @@ import secrets
 from datetime import datetime, timezone
 from urllib.parse import quote
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Query
 from fastapi.responses import HTMLResponse, Response
 from pydantic import BaseModel
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
-from app import growth, i18n, pdf, storage
+from app import growth, i18n, lettering, pdf, storage
 from app.config import get_settings
 from app.db import get_session
 from app.models import Episode, PdfDownload, User
@@ -68,12 +68,12 @@ _LIRE = {
            "own": "Créer mon propre manga", "gone_t": "Chapitre introuvable — MangaStudio", "ep": "Épisode", "by": "par",
            "someone": "un auteur", "pages": "pages", "og": "Un manga de {a}, créé avec MangaStudio.", "page": "Page",
            "you_too": "Vous aussi, racontez votre histoire.", "how": "Décrivez une idée, MangaStudio dessine les pages.",
-           "cta": "Créer mon manga gratuitement"},
+           "cta": "Créer mon manga gratuitement", "lang": "Lire en"},
     "en": {"gone_h": "This chapter is no longer shared", "gone_p": "Its author turned off the link, or it doesn't exist.",
            "own": "Create my own manga", "gone_t": "Chapter not found — MangaStudio", "ep": "Episode", "by": "by",
            "someone": "an author", "pages": "pages", "og": "A manga by {a}, made with MangaStudio.", "page": "Page",
            "you_too": "Tell your own story too.", "how": "Describe an idea, MangaStudio draws the pages.",
-           "cta": "Create my manga for free"},
+           "cta": "Create my manga for free", "lang": "Read in"},
 }
 
 
@@ -90,11 +90,14 @@ main{{max-width:820px;margin:0 auto;padding:0 16px;display:flex;flex-direction:c
 main img{{width:100%;height:auto;display:block;border:2px solid #14110F;background:#fff}}
 .cta{{display:inline-block;margin-top:12px;background:#D9361E;color:#fff;font-weight:700;padding:14px 22px;border:2px solid #14110F;border-radius:4px;box-shadow:4px 4px 0 #14110F;text-decoration:none}}
 footer{{text-align:center;padding-bottom:48px}}
+.langues{{margin:10px 0 0;display:flex;gap:8px;align-items:center;flex-wrap:wrap}}
+.langues a{{border:2px solid #14110F;border-radius:999px;padding:4px 14px;font-weight:700;color:#14110F;text-decoration:none;background:#fff}}
+.langues a.actif{{background:#14110F;color:#fff}}
 </style></head><body>{body}</body></html>"""
 
 
 @router.get("/lire/{token}", response_class=HTMLResponse, include_in_schema=False)
-async def read_shared(token: str, session: AsyncSession = Depends(get_session)):
+async def read_shared(token: str, lang: str | None = Query(None, pattern="^(fr|en)$"), session: AsyncSession = Depends(get_session)):
     """Page de lecture publique. Rendue par le serveur pour que WhatsApp et Facebook affichent l'aperçu.
     Elle est dans la langue de l'histoire (celle des dialogues) ; un lien introuvable suit la langue du visiteur."""
     e = await _shared(session, token)
@@ -105,7 +108,8 @@ async def read_shared(token: str, session: AsyncSession = Depends(get_session)):
                 f'<main><h1>{t["gone_h"]}</h1><p class="sous">{t["gone_p"]}</p>'
                 f'<p><a class="cta" href="{inscription}">{t["own"]}</a></p></main>')
         return HTMLResponse(_page_html(t["gone_t"], body, lang=i18n.lang()), status_code=404)
-    lang = "en" if e.series.language == "en" else "fr"
+    langues = lettering.episode_languages(e)
+    lang = lang if lang in langues else langues[0]
     t = _LIRE[lang]
     owner = await session.get(User, e.series.owner_id)
     if owner:      # le bouton d'inscription porte le code de parrainage de l'auteur
@@ -115,7 +119,7 @@ async def read_shared(token: str, session: AsyncSession = Depends(get_session)):
     titre = f"{serie} — {t['ep']} {e.number}" + (f" : {html.escape(e.title)}" if e.title else "")
     auteur = html.escape(owner.display_name) if owner else t["someone"]
     pages = [p for p in e.pages if p.image_path]
-    image = storage.url(e.series.cover_path) or (storage.url(pages[0].image_path) if pages else None)
+    image = storage.url(e.series.cover_path) or (storage.url(lettering.page_path(pages[0], lang)) if pages else None)
     resume = html.escape((e.summary or e.series.premise or "")[:200])
     lien = share_url(token)
     meta = (f'<meta name="description" content="{resume}">'
@@ -125,10 +129,15 @@ async def read_shared(token: str, session: AsyncSession = Depends(get_session)):
             f'<meta property="og:url" content="{lien}">'
             + (f'<meta property="og:image" content="{image}"><meta name="twitter:card" content="summary_large_image">' if image else ""))
     images = "".join(
-        f'<img src="{storage.url(p.image_path)}" alt="{t["page"]} {p.number}" loading="{"eager" if i < 2 else "lazy"}">'
+        f'<img src="{storage.url(lettering.page_path(p, lang))}" alt="{t["page"]} {p.number}" loading="{"eager" if i < 2 else "lazy"}">'
         for i, p in enumerate(pages))
+    noms = {"fr": "Français", "en": "English"}
+    choix = ("" if len(langues) < 2 else
+             f'<p class="langues">{t["lang"]} : ' + "".join(
+                 f'<a href="{lien}?lang={code}" hreflang="{code}"{" class=actif" if code == lang else ""}>{noms[code]}</a>'
+                 for code in langues) + "</p>")
     body = (f'<header><a class="marque" href="{app_url()}">Manga<span>Studio</span></a>'
-            f'<h1>{titre}</h1><p class="sous">{t["by"]} {auteur} · {len(pages)} {t["pages"]}</p></header>'
+            f'<h1>{titre}</h1><p class="sous">{t["by"]} {auteur} · {len(pages)} {t["pages"]}</p>{choix}</header>'
             f'<main>{images}</main>'
             f'<footer><p><b>{t["you_too"]}</b><br>{t["how"]}</p>'
             f'<a class="cta" href="{inscription}">{t["cta"]}</a></footer>')
@@ -160,7 +169,8 @@ async def my_pdf_quota(user: User = Depends(verified_user), session: AsyncSessio
 
 
 @router.get("/episodes/{episode_id}/pdf")
-async def download_pdf(episode_id: str, user: User = Depends(verified_user), session: AsyncSession = Depends(get_session)):
+async def download_pdf(episode_id: str, lang: str | None = Query(None, pattern="^(fr|en)$"),
+                       user: User = Depends(verified_user), session: AsyncSession = Depends(get_session)):
     e = await owned_episode(session, user, episode_id)
     if e.status != "done":
         raise HTTPException(409, "Le chapitre n'est pas terminé.")
@@ -174,7 +184,8 @@ async def download_pdf(episode_id: str, user: User = Depends(verified_user), ses
     images = []
     for p in e.pages:
         try:
-            images.append(await storage.load(p.image_path) if p.image_path else None)
+            path = lettering.page_path(p, lang)
+            images.append(await storage.load(path) if path else None)
         except OSError:
             images.append(None)
     en = (user.locale or i18n.lang()) == "en"

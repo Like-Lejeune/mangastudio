@@ -1,7 +1,7 @@
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
-import { Check, ChevronLeft, ChevronRight, Loader, Maximize2, PenLine, RotateCcw, Trash2, X } from "lucide-react";
+import { Check, ChevronLeft, ChevronRight, Languages, Loader, Maximize2, PenLine, RotateCcw, Trash2, X } from "lucide-react";
 import { api, ACTIVE, statusLabel, type BalloonText, type Episode } from "@/lib/api";
 import { intlLocale, tr } from "@/lib/i18n";
 import { useMe } from "@/lib/session";
@@ -10,6 +10,7 @@ import { cn } from "@/lib/utils";
 import { DonnerAvis } from "@/components/DonnerAvis";
 import { PartagerChapitre } from "@/components/PartagerChapitre";
 import { PublierChapitre } from "@/components/PublierChapitre";
+import { ChoixVersion } from "@/components/ChoixVersion";
 
 export const Route = createFileRoute("/episodes/$id")({
   head: () => ({
@@ -28,9 +29,9 @@ export const Route = createFileRoute("/episodes/$id")({
 const stageLabel = (s: string) => ({
   design: tr("Design des personnages", "Character design"), script: tr("Scénario", "Script"), moderation: tr("Modération", "Moderation"),
   sheet: tr("Fiches modèles", "Model sheets"), page: tr("Pages", "Pages"), check: tr("Relecture", "Review"),
-  cover: tr("Couverture", "Cover"), redraw: tr("Redessins demandés", "Requested redraws"), lettering: tr("Placement des bulles", "Balloon placement"),
+  cover: tr("Couverture", "Cover"), redraw: tr("Redessins demandés", "Requested redraws"), lettering: tr("Placement des bulles", "Balloon placement"), translation: tr("Traductions", "Translations"),
 } as Record<string, string>)[s] ?? s;
-const STAGE_ORDER = ["design", "script", "moderation", "sheet", "page", "check", "lettering", "cover", "redraw"];   // ordre du pipeline
+const STAGE_ORDER = ["design", "script", "moderation", "sheet", "page", "check", "lettering", "cover", "redraw", "translation"];   // ordre du pipeline
 const steps = () => [["designing", tr("Design des personnages", "Character design")], ["writing", tr("Écriture du scénario", "Writing the script")],
   ["moderating", tr("Vérification du contenu", "Checking content")], ["drawing", tr("Dessin des pages", "Drawing pages")]] as const;
 const fmt = (n: number | undefined) => (n ?? 0).toLocaleString(intlLocale());
@@ -44,7 +45,8 @@ function EpisodePage() {
     queryKey: ["episode", id],
     queryFn: () => api<Episode>(`/episodes/${id}`),
     // On interroge l'API pendant la génération, et pendant un redessin demandé.
-    refetchInterval: (q) => ((q.state.data && ACTIVE.includes(q.state.data.status)) || redrawing ? 2000 : false),
+    refetchInterval: (q) => ((q.state.data && ACTIVE.includes(q.state.data.status)) || redrawing
+      || Object.values(q.state.data?.translations ?? {}).some((t) => t.status === "pending") ? 2000 : false),
   });
   // Un redessin se termine quand le compteur de tentatives de la page augmente.
   useEffect(() => {
@@ -61,6 +63,7 @@ function EpisodePage() {
   }, [ep?.status, ep, qc]);
   const [current, setCurrent] = useState(0);
   const [reader, setReader] = useState(false);
+  const [version, setVersion] = useState<string | null>(null);   // langue affichée (traductions en un clic)
   const abandon = useMutation({
     mutationFn: () => api(`/episodes/${id}/abandon`, { method: "POST" }),
     onSuccess: () => { qc.invalidateQueries({ queryKey: ["episode", id] }); qc.invalidateQueries({ queryKey: ["series"] }); qc.invalidateQueries({ queryKey: ["me"] }); },
@@ -83,7 +86,14 @@ function EpisodePage() {
   if (error || !ep) return <Container><ErrorNote error={error ?? new Error(tr("Épisode introuvable.", "Episode not found."))} /></Container>;
   const STEPS = steps();
 
-  const pages = [...(ep.pages ?? [])].sort((a, b) => a.number - b.number);
+  const original = ep.language ?? "fr";
+  const langues = [original, ...Object.entries(ep.translations ?? {}).filter(([l, t]) => t.status === "done" && l !== original).map(([l]) => l)];
+  const vue = version && langues.includes(version) ? version : original;
+  // Dans une autre langue : mêmes pages, image et textes de la traduction.
+  const pages = [...(ep.pages ?? [])].sort((a, b) => a.number - b.number).map((p) => {
+    const t = vue === original ? undefined : p.translations?.[vue];
+    return t ? { ...p, url: t.url ?? p.url, texts: t.texts } : p;
+  });
   const total = ep.page_count || pages.length;
   const drawn = pages.filter((p) => p.url).length;
   const active = ACTIVE.includes(ep.status);
@@ -158,6 +168,7 @@ function EpisodePage() {
 
       <div className="grid gap-8 lg:grid-cols-[1fr_280px]">
         <section aria-label={tr("Page sélectionnée", "Selected page")}>
+          <ChoixVersion className="mb-4" langues={langues} valeur={vue} onChange={setVersion} />
           <PageView url={page?.url} number={page?.number ?? 1} failed={page?.status === "failed"} stopped={!active} big />
           <div className="mt-4 flex flex-wrap items-center gap-3">
             <Button aria-label={tr("Page précédente", "Previous page")} disabled={current <= 0} onClick={() => setCurrent((c) => c - 1)}><ChevronLeft size={20} strokeWidth={2} aria-hidden /></Button>
@@ -167,7 +178,7 @@ function EpisodePage() {
           </div>
           {redrawing && <p role="status" className="mt-4 font-bold text-indigo">{tr("Redessin en cours…", "Redrawing…")}</p>}
           {page && page.status === "done" && (page.texts?.length ?? 0) > 0 && !active && !redrawing && (
-            <EditTexts key={`${page.id}-${page.url}`} pageId={String(page.id)} texts={page.texts!} episodeId={ep.id} />
+            <EditTexts key={`${page.id}-${page.url}-${vue}`} pageId={String(page.id)} texts={page.texts!} episodeId={ep.id} lang={vue === original ? undefined : vue} />
           )}
           {me?.plan.redraw && page && (page.url || page.status === "failed") && !active && ep.status !== "blocked" && !redrawing && (
             <Redraw key={page.id} pageId={String(page.id)} onSent={() => setRedrawing({ pageId: String(page.id), attempts: page.attempts ?? 0, at: Date.now() })} />
@@ -187,7 +198,8 @@ function EpisodePage() {
       </div>
 
       {ep.usage && <UsageCard u={ep.usage} />}
-      {finished && <PartagerChapitre ep={ep} />}
+      {finished && ep.lettering === "moteur" && <TraduireChapitre ep={ep} onVoir={setVersion} />}
+      {finished && <PartagerChapitre ep={ep} lang={vue === original ? undefined : vue} />}
       {finished && <PublierChapitre episodeId={ep.id} />}
       {finished && <DonnerAvis episodeId={ep.id} compact />}
       {reader && <Reader pages={pages.filter((p) => p.url)} onClose={() => setReader(false)} />}
@@ -225,18 +237,66 @@ function Redraw({ pageId, onSent }: { pageId: string; onSent: () => void }) {
   );
 }
 
+const NOM_LANGUE: Record<string, () => string> = { fr: () => tr("français", "French"), en: () => tr("anglais", "English") };
+
+/** Traduction en un clic : le chapitre relettré dans l'autre langue, sur les mêmes dessins. */
+function TraduireChapitre({ ep, onVoir }: { ep: Episode; onVoir: (l: string) => void }) {
+  const qc = useQueryClient();
+  const original = ep.language ?? "fr";
+  const cibles = Object.keys(NOM_LANGUE).filter((l) => l !== original);
+  const m = useMutation({
+    mutationFn: (language: string) => api(`/episodes/${ep.id}/translate`, { body: { language } }),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["episode", ep.id] }),
+  });
+  return (
+    <Card className="mt-8">
+      <h2 className="flex items-center gap-2 font-display text-[22px] leading-[28px]"><Languages size={22} strokeWidth={2} aria-hidden />{tr("Traduire ce chapitre", "Translate this chapter")}</h2>
+      <p className="mt-2 text-encre-douce">
+        {tr("Les bulles sont réécrites dans l'autre langue, les dessins restent les mêmes. Gratuit, et vous pouvez corriger chaque bulle ensuite.",
+          "The balloons are rewritten in the other language, the drawings stay the same. Free, and you can fix each balloon afterwards.")}
+      </p>
+      {cibles.map((l) => {
+        const t = ep.translations?.[l];
+        const nom = NOM_LANGUE[l]?.() ?? l;
+        return (
+          <div key={l} className="mt-4 flex flex-wrap items-center gap-3">
+            {t?.status === "pending" ? (
+              <p role="status" className="inline-flex items-center gap-2 font-bold text-indigo"><Loader size={18} strokeWidth={2} className="animate-spin" aria-hidden />{tr(`Traduction en ${nom} en cours…`, `Translating into ${nom}…`)}</p>
+            ) : t?.status === "done" ? (
+              <>
+                <Button variant="primary" onClick={() => onVoir(l)}>{tr(`Lire la version en ${nom}`, `Read the ${nom} version`)}</Button>
+                <Button disabled={m.isPending} onClick={() => { if (confirm(tr("Retraduire tout le chapitre ? Vos corrections dans cette langue seront remplacées.", "Translate the whole chapter again? Your corrections in this language will be replaced."))) m.mutate(l); }}>
+                  {tr("Retraduire", "Translate again")}
+                </Button>
+              </>
+            ) : (
+              <>
+                {t?.status === "failed" && t.error && <p className="w-full font-bold text-alerte">{t.error}</p>}
+                <Button variant="primary" disabled={m.isPending} onClick={() => m.mutate(l)}>
+                  {t?.status === "failed" ? tr("Réessayer", "Try again") : tr(`Traduire en ${nom} · gratuit`, `Translate into ${nom} · free`)}
+                </Button>
+              </>
+            )}
+          </div>
+        );
+      })}
+      <div className="mt-3"><ErrorNote error={m.error} /></div>
+    </Card>
+  );
+}
+
 const KIND = (k: BalloonText["kind"]) => ({
   speech: tr("Bulle", "Balloon"), thought: tr("Pensée", "Thought"), shout: tr("Cri", "Shout"), caption: tr("Récitatif", "Caption"),
 })[k];
 
 /** Moteur de bulles : le texte n'est pas dessiné, on le corrige sans redessiner la page (gratuit). */
-function EditTexts({ pageId, texts, episodeId }: { pageId: string; texts: BalloonText[]; episodeId: string }) {
+function EditTexts({ pageId, texts, episodeId, lang }: { pageId: string; texts: BalloonText[]; episodeId: string; lang?: string }) {
   const qc = useQueryClient();
   const [open, setOpen] = useState(false);
   const [values, setValues] = useState<Record<string, string>>(() => Object.fromEntries(texts.map((t) => [t.id, t.text])));
   const changed = texts.filter((t) => (values[t.id] ?? "").trim() !== t.text);
   const m = useMutation({
-    mutationFn: () => api(`/pages/${pageId}/texts`, { method: "PUT", body: { texts: Object.fromEntries(changed.map((t) => [t.id, values[t.id]])) } }),
+    mutationFn: () => api(`/pages/${pageId}/texts${lang ? `?lang=${lang}` : ""}`, { method: "PUT", body: { texts: Object.fromEntries(changed.map((t) => [t.id, values[t.id]])) } }),
     onSuccess: () => { setOpen(false); qc.invalidateQueries({ queryKey: ["episode", episodeId] }); },
   });
   if (!open) {

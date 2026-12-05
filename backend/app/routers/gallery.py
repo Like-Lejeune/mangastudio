@@ -9,7 +9,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
-from app import ratelimit, storage
+from app import lettering, ratelimit, storage
 from app.db import get_session
 from app.i18n import tr
 from app.models import Episode, Like, Publication, User
@@ -142,6 +142,10 @@ async def gallery_item(pub_id: str, user: User | None = Depends(optional_user), 
     data = _card(p, e, author, p.id in liked)
     data["premise"] = e.series.premise
     data["page_urls"] = [storage.url(pg.image_path) for pg in e.pages if pg.image_path]
+    # Traductions en un clic : les mêmes pages dans chaque langue disponible.
+    data["languages"] = lettering.episode_languages(e)
+    data["page_urls_by_lang"] = {lang: [storage.url(lettering.page_path(pg, lang)) for pg in e.pages if pg.image_path]
+                                 for lang in data["languages"]}
     data["is_author"] = bool(user and user.id == p.user_id)
     from app.routers.contests import (
         awards_for,  # import tardif : contests importe ce module

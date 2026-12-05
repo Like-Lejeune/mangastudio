@@ -64,6 +64,10 @@ class RedrawIn(BaseModel):
     note: str = Field(min_length=3, max_length=300)
 
 
+class TranslateIn(BaseModel):
+    language: str = Field(pattern="^(fr|en)$")
+
+
 class TextsIn(BaseModel):
     """Textes des bulles corrigés par l'auteur : identifiant de bulle (« p2l1 ») → nouveau texte."""
     texts: dict[str, str] = Field(max_length=40)

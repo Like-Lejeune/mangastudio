@@ -6,7 +6,8 @@ export type CarteHistoire = {
   cover_url?: string | null; pages: number; likes: number; liked: boolean; featured: boolean; published_at: string | null;
   likes_week?: number;
 };
-export type Histoire = CarteHistoire & { premise: string; page_urls: string[]; is_author: boolean; awards?: { rank: number; label: string; slug: string }[] };
+export type Histoire = CarteHistoire & { premise: string; page_urls: string[]; is_author: boolean;
+  languages?: string[]; page_urls_by_lang?: Record<string, string[]>; awards?: { rank: number; label: string; slug: string }[] };
 export type PageGalerie = { items: CarteHistoire[]; total: number; page: number; size: number; pages: number };
 export type TriGalerie = "recentes" | "populaires" | "semaine" | "coups";
 

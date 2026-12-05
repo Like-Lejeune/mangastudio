@@ -44,6 +44,13 @@ EXACT: dict[str, str] = {
     # Moteur de bulles
     "Le texte de cette page fait partie du dessin : il ne peut pas être modifié.": "The text on this page is part of the drawing: it cannot be edited.",
     "Une bulle ne peut pas être vide.": "A balloon cannot be empty.",
+    "Cette page n'est pas traduite dans cette langue.": "This page has not been translated into this language.",
+    "Ce chapitre a son texte dans le dessin : seuls les chapitres aux bulles posées par MangaStudio se traduisent.":
+        "This chapter has its text inside the drawing: only chapters whose balloons were set by MangaStudio can be translated.",
+    "Le chapitre est déjà dans cette langue.": "The chapter is already in this language.",
+    "Une traduction de ce chapitre est déjà en cours.": "A translation of this chapter is already in progress.",
+    "La traduction contient un mot non autorisé. Modifiez les textes d'origine puis réessayez.":
+        "The translation contains a word that is not allowed. Edit the original text, then try again.",
     # Comptes et sessions
     "Connexion requise.": "Please sign in.",
     "Session expirée, reconnectez-vous.": "Your session has expired, please sign in again.",
@@ -141,6 +148,8 @@ def _plan(m: re.Match) -> str:
 
 
 PATTERNS: list[tuple[re.Pattern, object]] = [
+    (re.compile(r"^La traduction s'est interrompue \((?P<e>\w+)\)\. Réessayez\.$"),
+     lambda m: f"The translation was interrupted ({m['e']}). Please try again."),
     (re.compile(r"^Une bulle contient au plus (?P<n>\d+) caractères\.$"),
      lambda m: f"A balloon holds at most {m['n']} characters."),
     (re.compile(r"^Trop de tentatives\. Réessayez dans (?P<n>\d+) minutes?\.$"),

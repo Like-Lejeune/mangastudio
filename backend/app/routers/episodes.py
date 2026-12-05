@@ -1,7 +1,7 @@
 """Épisodes : lancement (admission), suivi, compteur d'usage, reprise, redessin."""
 import asyncio
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy import delete, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
@@ -25,7 +25,7 @@ from app.pipeline.runner import delivered_images, folder, remaining_images
 from app.plans import MIN_PAGES
 from app.queue import enqueue
 from app.routers.series import owned_series, refuse_blocked, refuse_protected
-from app.schemas import EpisodeIn, RedrawIn, TextsIn
+from app.schemas import EpisodeIn, RedrawIn, TextsIn, TranslateIn
 from app.security import verified_user
 from app.services import current_plan
 
@@ -99,9 +99,13 @@ async def episode_out(session: AsyncSession, e: Episode) -> dict:
     return {
         "id": e.id, "series_id": e.series_id, "number": e.number, "title": e.title, "status": e.status, "error": tr(e.error),
         "page_count": e.page_count, "direction": e.direction, "summary": e.summary, "lettering": e.lettering,
+        "language": e.series.language,
+        "translations": {k: {**v, "error": tr(v.get("error", ""))} for k, v in (e.translations or {}).items()},
         "cast": [{"id": ec.character.id, "name": ec.character.name, "sheet_url": storage.url(ec.character.sheet_path)} for ec in e.cast],
         "pages": [{"id": p.id, "number": p.number, "status": p.status, "url": storage.url(p.image_path), "attempts": p.attempts,
-                   "editor_note": p.editor_note, "texts": lettering.texts_of(p.layout)} for p in e.pages],
+                   "editor_note": p.editor_note, "texts": lettering.texts_of(p.layout),
+                   "translations": {lang: {"url": storage.url(t["path"]), "texts": lettering.translated_texts(p.layout, lang)}
+                                    for lang, t in ((p.layout or {}).get("translations") or {}).items()}} for p in e.pages],
         "usage": await usage.episode_usage(session, e.id),
         "share_url": f"{get_settings().frontend_url.split(',')[0].strip().rstrip('/')}/lire/{e.share_token}" if e.share_token else None,
     }
@@ -241,8 +245,10 @@ async def redraw(page_id: str, body: RedrawIn, user: User = Depends(verified_use
 
 
 @router.put("/pages/{page_id}/texts")
-async def edit_texts(page_id: str, body: TextsIn, user: User = Depends(verified_user), session: AsyncSession = Depends(get_session)):
-    """Corrige le texte des bulles d'une page lettrée par MangaStudio. Gratuit : aucune image n'est redessinée."""
+async def edit_texts(page_id: str, body: TextsIn, lang: str | None = Query(None, pattern="^(fr|en)$"),
+                     user: User = Depends(verified_user), session: AsyncSession = Depends(get_session)):
+    """Corrige le texte des bulles d'une page lettrée par MangaStudio. Gratuit : aucune image n'est redessinée.
+    `lang` : corrige la traduction dans cette langue plutôt que la version d'origine."""
     page = await session.get(Page, page_id)
     if not page:
         raise HTTPException(404, "Page introuvable.")
@@ -251,6 +257,11 @@ async def edit_texts(page_id: str, body: TextsIn, user: User = Depends(verified_
         raise HTTPException(409, "Le texte de cette page fait partie du dessin : il ne peut pas être modifié.")
     if e.status in RUNNING:
         raise HTTPException(409, "L'épisode est encore en cours de génération.")
+    if lang == e.series.language:
+        lang = None
+    current = lettering.translated(page.layout, lang) if lang else None
+    if lang and not current:
+        raise HTTPException(404, "Cette page n'est pas traduite dans cette langue.")
     known = {b["id"] for b in page.layout.get("balloons", [])}
     texts = {k: " ".join(v.split()) for k, v in body.texts.items() if k in known}
     if any(not v for v in texts.values()):
@@ -260,14 +271,45 @@ async def edit_texts(page_id: str, body: TextsIn, user: User = Depends(verified_
     joined = "\n".join(texts.values())
     await refuse_blocked(session, user, joined)
     refuse_protected(joined)
+    art = await storage.load(page.art_path)
+    where = f"series/{e.series.id}/{folder(e)}/page-{page.number}"
+    if lang:
+        merged = {**current["texts"], **texts}
+        drawn = lettering.with_texts(lettering.base_layout(page.layout), merged)
+        try:
+            data, mime = await asyncio.to_thread(lettering.letter, art, drawn)
+        except lettering.NotRaster:
+            data, mime = art, "image/svg+xml"
+        path = await storage.save(f"{where}-{lang}{int(current.get('version', 0)) + 1}", data, mime)
+        page.layout = lettering.with_translation(page.layout, lang, merged, path)
+        await session.commit()
+        return {"id": page.id, "url": storage.url(path), "texts": lettering.translated_texts(page.layout, lang)}
     layout = lettering.with_texts(page.layout, texts)
     layout["version"] = int(page.layout.get("version", 0)) + 1
-    art = await storage.load(page.art_path)
     try:
-        data, mime = await asyncio.to_thread(lettering.letter, art, layout)
+        data, mime = await asyncio.to_thread(lettering.letter, art, lettering.base_layout(layout))
     except lettering.NotRaster:
         data, mime = art, "image/svg+xml"
-    page.image_path = await storage.save(f"series/{e.series.id}/{folder(e)}/page-{page.number}-t{layout['version']}", data, mime)
+    page.image_path = await storage.save(f"{where}-t{layout['version']}", data, mime)
     page.layout = layout
     await session.commit()
     return {"id": page.id, "url": storage.url(page.image_path), "texts": lettering.texts_of(layout)}
+
+
+@router.post("/episodes/{episode_id}/translate", status_code=202)
+async def translate(episode_id: str, body: TranslateIn, user: User = Depends(verified_user), session: AsyncSession = Depends(get_session)):
+    """Traduction en un clic d'un chapitre lettré par MangaStudio. Gratuite : seul le texte change, pas le dessin."""
+    e = await owned_episode(session, user, episode_id)
+    if e.lettering != "moteur":
+        raise HTTPException(409, "Ce chapitre a son texte dans le dessin : seuls les chapitres aux bulles posées par MangaStudio se traduisent.")
+    if e.status != "done":
+        raise HTTPException(409, "Le chapitre n'est pas terminé.")
+    if body.language == e.series.language:
+        raise HTTPException(422, "Le chapitre est déjà dans cette langue.")
+    if (e.translations or {}).get(body.language, {}).get("status") == "pending":
+        raise HTTPException(409, "Une traduction de ce chapitre est déjà en cours.")
+    await budget.guard(session)
+    e.translations = {**(e.translations or {}), body.language: {"status": "pending", "error": ""}}
+    await session.commit()
+    await enqueue("translate_episode", e.id, body.language)
+    return {"id": e.id, "translations": e.translations}

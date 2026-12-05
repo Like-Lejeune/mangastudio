@@ -453,6 +453,10 @@ async def redraw_page(page_id: str, note: str, studio: Studio | None = None) -> 
                     layout = lettering.with_texts(layout, {b["id"]: b["text"] for b in row.layout.get("balloons", [])})
                 row.art_path = await storage.save(f"{base}-art", image.image, image.mime)
                 row.image_path = await storage.save(base, *(await _letter(image, layout)))
+                # Les traductions déjà faites suivent le nouveau dessin, avec les mêmes textes.
+                for lang, t in ((row.layout or {}).get("translations") or {}).items():
+                    data, mime = await _letter(image, lettering.with_texts(layout, t["texts"]))
+                    layout = lettering.with_translation(layout, lang, t["texts"], await storage.save(f"{base}-{lang}", data, mime))
                 row.layout = layout
             was_done = row.status == "done"
             row.status, row.attempts, row.editor_note = "done", row.attempts + 1, note[:300]
@@ -468,3 +472,67 @@ async def redraw_page(page_id: str, note: str, studio: Studio | None = None) -> 
         # Dans tous les cas : le crédit réservé est rendu si aucune image n'a été livrée.
         await usage.settle(session, series.owner_id, episode.id, await delivered_images(session, episode.id))
         await session.commit()
+
+
+TRANSLATE_BATCH = 60   # répliques par appel au traducteur
+
+
+async def translate_episode(episode_id: str, lang: str, studio: Studio | None = None) -> None:
+    """Traduction en un clic : traduit toutes les bulles puis relettre chaque page sur le dessin d'origine.
+    Aucun dessin n'est refait ; la version d'origine reste intacte."""
+    studio = studio or get_studio()
+    async with SessionLocal() as session:
+        episode = await _load(session, episode_id)
+        if episode is None:
+            return
+        series = episode.series
+
+        def state(status: str, error: str = "") -> None:
+            episode.translations = {**(episode.translations or {}), lang: {"status": status, "error": error}}
+
+        try:
+            pages = [p for p in episode.pages if p.status == "done" and p.layout and p.art_path]
+            rows = [{"id": f"{p.number}-{b['id']}", "kind": b["kind"], "text": b["text"]}
+                    for p in pages for b in lettering.texts_of(lettering.base_layout(p.layout))]
+            found: dict[str, str] = {}
+            system = lettering.TRANSLATE_SYSTEM.format(target=lettering.LANGUAGES[lang])
+            for i in range(0, len(rows), TRANSLATE_BATCH):
+                chunk = rows[i:i + TRANSLATE_BATCH]
+                ids = [r["id"] for r in chunk]
+                res = await studio.writer.json(
+                    model=studio.writer_model, system=system, user=lettering.translate_user(chunk, series.language, lang),
+                    schema=lettering.translate_schema(ids), schema_name="translation", max_tokens=8000)
+                usage.record(session, user_id=series.owner_id, episode_id=episode.id, stage="translation",
+                             provider=studio.writer.name, model=studio.writer_model, usage=res.usage)
+                for line in res.data.get("lines") or []:
+                    text = " ".join(str(line.get("text", "")).split())[: lettering.MAX_TEXT]
+                    if line.get("id") in ids and text:
+                        found[line["id"]] = text
+            verdict = await moderation.check_text(session, "\n".join(found.values()))
+            if not verdict.allowed:
+                for term in verdict.blocked:
+                    moderation.log(session, user_id=series.owner_id, episode_id=episode.id, checkpoint="translation",
+                                   action="block", rule=term)
+                state("failed", "La traduction contient un mot non autorisé. Modifiez les textes d'origine puis réessayez.")
+                await session.commit()
+                return
+            for p in pages:
+                base = lettering.base_layout(p.layout)
+                texts = {b["id"]: found.get(f"{p.number}-{b['id']}", b["text"]) for b in base.get("balloons", [])}
+                version = int((lettering.translated(p.layout, lang) or {}).get("version", 0)) + 1
+                art = await storage.load(p.art_path)
+                try:
+                    data, mime = await asyncio.to_thread(lettering.letter, art, lettering.with_texts(base, texts))
+                except lettering.NotRaster:
+                    data, mime = art, _mime(p.art_path)
+                path = await storage.save(f"series/{series.id}/{folder(episode)}/page-{p.number}-{lang}{version}", data, mime)
+                p.layout = lettering.with_translation(p.layout, lang, texts, path)
+            state("done")
+            await session.commit()
+        except Exception as e:  # noqa: BLE001  (une traduction ratée ne doit jamais toucher la version d'origine)
+            log.exception("traduction %s → %s", episode_id, lang)
+            await session.rollback()
+            episode = await session.get(Episode, episode_id)
+            episode.translations = {**(episode.translations or {}),
+                                    lang: {"status": "failed", "error": f"La traduction s'est interrompue ({type(e).__name__}). Réessayez."}}
+            await session.commit()

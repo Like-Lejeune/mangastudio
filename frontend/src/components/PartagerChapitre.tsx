@@ -9,7 +9,7 @@ import { tr } from "@/lib/i18n";
 type Quota = { limit: number | null; used: number; watermark: boolean };
 
 /** Sous un épisode terminé : lien de partage public et téléchargement PDF. */
-export function PartagerChapitre({ ep }: { ep: Episode }) {
+export function PartagerChapitre({ ep, lang }: { ep: Episode; lang?: string }) {
   const qc = useQueryClient();
   const [copie, setCopie] = useState(false);
   const { data: quota } = useQuery({ queryKey: ["pdf-quota"], queryFn: () => api<Quota>("/me/pdf-quota") });
@@ -19,11 +19,12 @@ export function PartagerChapitre({ ep }: { ep: Episode }) {
     onSuccess: () => qc.invalidateQueries({ queryKey: ["episode", ep.id] }),
   });
   const pdf = useMutation({
-    mutationFn: () => downloadFile(`/episodes/${ep.id}/pdf`, `episode-${ep.number}.pdf`),
+    mutationFn: () => downloadFile(`/episodes/${ep.id}/pdf${lang ? `?lang=${lang}` : ""}`, `episode-${ep.number}${lang ? `-${lang}` : ""}.pdf`),
     onSuccess: () => qc.invalidateQueries({ queryKey: ["pdf-quota"] }),
   });
 
-  const url = ep.share_url ?? null;
+  // Lien dans la langue affichée : le lecteur ouvre directement la traduction.
+  const url = ep.share_url ? `${ep.share_url}${lang ? `?lang=${lang}` : ""}` : null;
   const nomEp = ep.title || tr(`Épisode ${ep.number}`, `Episode ${ep.number}`);
   const message = tr(`Lisez mon manga « ${nomEp} », créé avec MangaStudio : ${url}`, `Read my manga “${nomEp}”, made with MangaStudio: ${url}`);
   const copier = async () => {
