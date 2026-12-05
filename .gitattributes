@@ -11,4 +11,5 @@
 *.ico  binary
 *.woff binary
 *.woff2 binary
+*.ttf  binary
 *.zip  binary

@@ -11,7 +11,7 @@ from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
-from app import budget, growth, moderation, storage, usage
+from app import budget, growth, lettering, moderation, storage, usage
 from app.config import get_settings
 from app.db import SessionLocal
 from app.models import Character, Episode, EpisodeCharacter, Page, Series, UsageEvent
@@ -223,16 +223,19 @@ async def _run(session: AsyncSession, episode: Episode, studio: Studio, user_id:
         order = order[: studio.max_refs]
         refs = [sheets[s] for s in order]
         events, image, note, attempts, forbidden = [], None, "", 0, False
+        lettered = episode.lettering != "moteur"
+        final: tuple[bytes, str] | None = None   # planche livrée (lettrée par MangaStudio en mode moteur)
+        layout = None
 
         def build(fix: str = "") -> str:
-            return prompts.page_prompt(script, spec, names, order, series.style, series.palette, series.language, fix)
+            return prompts.page_prompt(script, spec, names, order, series.style, series.palette, series.language, fix, lettered=lettered)
 
         async with sem:
             try:
                 image = await _draw(studio, build(), refs)
                 attempts = 1
                 events.append(("page", studio.artist, studio.artist_model, image.usage))
-                verdict, used = await _check(studio, image, refs, build(), series.palette, rules)
+                verdict, used = await _check(studio, image, refs, build(), series.palette, rules, lettered)
                 events.append(("check", studio.checker, studio.checker_model, used))
                 if not verdict["pass"] and verdict["fix"]:
                     note, forbidden = verdict["fix"], bool(verdict["rule"])
@@ -241,16 +244,27 @@ async def _run(session: AsyncSession, episode: Episode, studio: Studio, user_id:
                         attempts = 2
                         events.append(("page", studio.artist, studio.artist_model, image.usage))
                         if forbidden:   # scène interdite : on vérifie que le redessin l'a retirée
-                            verdict, used = await _check(studio, image, refs, build(), series.palette, rules)
+                            verdict, used = await _check(studio, image, refs, build(), series.palette, rules, lettered)
                             events.append(("check", studio.checker, studio.checker_model, used))
                             forbidden = bool(verdict["rule"])
                     except (ContentBlocked, ProviderError):
                         pass   # le redessin a échoué : on garde le premier dessin, sauf scène interdite
+                if image and not forbidden and not lettered:
+                    layout, used = await _layout(studio, image, spec, names)
+                    if used.input_tokens or used.output_tokens:
+                        events.append(("lettering", studio.checker, studio.checker_model, used))
+                    final = await _letter(image, layout)
             except (ContentBlocked, ProviderError) as e:
                 image, note = None, f"Dessin impossible ({type(e).__name__})."
         async with lock:
             if image and not forbidden:
-                row.image_path = await storage.save(f"series/{series.id}/{folder(episode)}/page-{row.number}", image.image, image.mime)
+                base = f"series/{series.id}/{folder(episode)}/page-{row.number}"
+                if final is not None:
+                    row.art_path = await storage.save(f"{base}-art", image.image, image.mime)
+                    row.image_path = await storage.save(base, *final)
+                    row.layout = layout
+                else:
+                    row.image_path = await storage.save(base, image.image, image.mime)
                 row.status = "done"
             else:
                 row.status = "failed"
@@ -358,11 +372,47 @@ async def _draw(studio: Studio, prompt: str, refs: list, size: str = "1024x1536"
         return await studio.artist.draw(model=studio.artist_model, prompt=f"{prompt}\n{prompts.SOFTEN}", references=refs, size=size)
 
 
-async def _check(studio: Studio, image, refs: list, brief: str, palette: str, rules: str):
+async def _layout(studio: Studio, image, spec: dict, names: dict[str, str]) -> tuple[dict, Usage]:
+    """Position des bulles : demandée au modèle vision, repli sur le découpage des gouttières."""
+    if not lettering.lines_of(spec):
+        return {"panels": [], "balloons": [], "source": "none"}, Usage()
+    used = Usage()
+    try:
+        res = await studio.checker.json(
+            model=studio.checker_model, system=lettering.LAYOUT_SYSTEM, user=lettering.layout_user(spec, names),
+            schema=lettering.LAYOUT_SCHEMA, schema_name="page_layout", images=[(image.image, image.mime)], max_tokens=3000,
+        )
+        used = res.usage
+        placed = lettering.normalise_layout(res.data, spec)
+        if placed:
+            return placed, used
+    except ProviderError:
+        log.warning("placement des bulles indisponible : repli")
+    return await asyncio.to_thread(lettering.fallback_layout, spec, image.image), used
+
+
+async def _letter(image, layout: dict) -> tuple[bytes, str]:
+    """Pose les bulles (hors de la boucle d'événements : Pillow travaille en CPU)."""
+    try:
+        return await asyncio.to_thread(lettering.letter, image.image, layout)
+    except lettering.NotRaster:
+        return image.image, image.mime   # image vectorielle du fournisseur factice
+    except Exception:  # noqa: BLE001  (une mise en page inattendue ne doit pas coûter la page)
+        log.exception("lettrage : repli sur la mise en page simple")
+        spec_like = {"panels": [{"size": "square"} for _ in layout.get("panels") or [None]]}
+        simple = {**lettering.fallback_layout(spec_like, None), "balloons": [
+            {**b, "head": None} for b in layout.get("balloons", [])]}
+        try:
+            return await asyncio.to_thread(lettering.letter, image.image, simple)
+        except Exception:  # noqa: BLE001
+            return image.image, image.mime
+
+
+async def _check(studio: Studio, image, refs: list, brief: str, palette: str, rules: str, lettered: bool = True):
     """Relecture d'une page. Une relecture en panne ne bloque jamais la page."""
     try:
         res = await studio.checker.json(
-            model=studio.checker_model, system=prompts.editor_system(palette, rules),
+            model=studio.checker_model, system=prompts.editor_system(palette, rules, lettered),
             user=f"Script of the page:\n{brief}\n\nFirst image: the page. Then the model sheets, in order.",
             schema=prompts.CHECK_SCHEMA, schema_name="page_check",
             images=[(image.image, image.mime), *refs], max_tokens=2000,
@@ -387,9 +437,23 @@ async def redraw_page(page_id: str, note: str, studio: Studio | None = None) -> 
         spec = script["pages"][row.number - 1]
         order = (list(dict.fromkeys(s for p in spec["panels"] for s in p["characters"])) or list(names))[: studio.max_refs]
         refs = [(await storage.load(c.sheet_path), _mime(c.sheet_path)) for slug in order for c in cast if c.slug == slug and c.sheet_path]
+        lettered = episode.lettering != "moteur"
         try:
-            image = await _draw(studio, prompts.page_prompt(script, spec, names, order, series.style, series.palette, series.language, note[:300]), refs)
-            row.image_path = await storage.save(f"series/{series.id}/{folder(episode)}/page-{row.number}-r{row.attempts + 1}", image.image, image.mime)
+            image = await _draw(studio, prompts.page_prompt(script, spec, names, order, series.style, series.palette, series.language, note[:300],
+                                                            lettered=lettered), refs)
+            base = f"series/{series.id}/{folder(episode)}/page-{row.number}-r{row.attempts + 1}"
+            if lettered:
+                row.image_path = await storage.save(base, image.image, image.mime)
+            else:
+                layout, used = await _layout(studio, image, spec, names)
+                if used.input_tokens or used.output_tokens:
+                    usage.record(session, user_id=series.owner_id, episode_id=episode.id, stage="lettering",
+                                 provider=studio.checker.name, model=studio.checker_model, usage=used)
+                if row.layout:   # textes déjà corrigés par l'auteur : on les garde
+                    layout = lettering.with_texts(layout, {b["id"]: b["text"] for b in row.layout.get("balloons", [])})
+                row.art_path = await storage.save(f"{base}-art", image.image, image.mime)
+                row.image_path = await storage.save(base, *(await _letter(image, layout)))
+                row.layout = layout
             was_done = row.status == "done"
             row.status, row.attempts, row.editor_note = "done", row.attempts + 1, note[:300]
             # Page déjà livrée : le redessin compte comme une image de plus ; page ratée : il devient la page livrée.

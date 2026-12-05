@@ -92,8 +92,11 @@ export type EpisodeItem = { id: string; number: number; title?: string | null; s
 export type SeriesDetail = SeriesItem & { style?: string; palette?: "bw" | "color"; language?: string; characters: Character[]; episodes: EpisodeItem[] };
 export type Stage = { stage: string; calls: number; input_tokens: number; output_tokens: number; images: number };
 export type Usage = { input_tokens: number; output_tokens: number; images: number; credits: number; stages: Stage[] };
-export type PageItem = { id: string; number: number; status?: "pending" | "done" | "failed"; url?: string | null; attempts?: number; editor_note?: string };
-export type Episode = EpisodeItem & { series_id?: string; error?: string | null; pages: PageItem[]; usage?: Usage | null; share_url?: string | null };
+/** Bulle posée par le moteur de bulles : son texte reste modifiable (« p2l1 » = case 2, réplique 1). */
+export type BalloonText = { id: string; kind: "speech" | "thought" | "shout" | "caption"; text: string };
+export type PageItem = { id: string; number: number; status?: "pending" | "done" | "failed"; url?: string | null; attempts?: number; editor_note?: string; texts?: BalloonText[] };
+/** lettering : « ia » = texte dessiné par le dessinateur ; « moteur » = bulles posées par MangaStudio. */
+export type Episode = EpisodeItem & { series_id?: string; error?: string | null; pages: PageItem[]; usage?: Usage | null; share_url?: string | null; lettering?: "ia" | "moteur" };
 
 export type PlanOffer = Plan & { credits: number; price_usd_cents: number; price_xaf: number };
 export type PackOffer = { id: "pack15" | "pack25" | "pack"; credits: number; price_usd_cents: number; price_xaf: number };

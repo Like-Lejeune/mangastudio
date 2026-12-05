@@ -124,9 +124,12 @@ def sheet_prompt(character: dict, style: str, palette: str, from_photo: bool) ->
 
 _SIZES = {"wide": "a wide panel across the page", "tall": "a tall panel", "square": "a medium panel", "small": "a small inset panel"}
 _BALLOONS = {"speech": "speech balloon", "thought": "thought balloon", "shout": "jagged shout balloon"}
+_TALK = {"speech": "is speaking", "thought": "is thinking", "shout": "is shouting"}
 
 
-def page_prompt(script: dict, page: dict, names: dict[str, str], ref_order: list[str], style: str, palette: str, language: str, fix: str = "") -> str:
+def page_prompt(script: dict, page: dict, names: dict[str, str], ref_order: list[str], style: str, palette: str, language: str, fix: str = "",
+                lettered: bool = True) -> str:
+    """`lettered=False` : moteur de bulles, la planche est dessinée sans texte et MangaStudio pose les bulles."""
     refs = "; ".join(f"reference image {i + 1} is the model sheet of {names[slug]}" for i, slug in enumerate(ref_order))
     panels = []
     for i, p in enumerate(page["panels"], 1):
@@ -137,7 +140,13 @@ def page_prompt(script: dict, page: dict, names: dict[str, str], ref_order: list
                 lettering.append(f'caption box: "{line["text"]}"')
             else:
                 lettering.append(f'{_BALLOONS.get(line["kind"], "speech balloon")} from {names.get(line["speaker"], "narrator")}: "{line["text"]}"')
-        text = f" Lettering: {'; '.join(lettering)}." if lettering else ""
+        if lettered:
+            text = f" Lettering: {'; '.join(lettering)}." if lettering else ""
+        else:
+            talk = [f"{names.get(l['speaker'], 'someone')} {_TALK.get(l['kind'], 'speaks')}" for l in p["lines"]
+                    if l["kind"] != "caption" and l["speaker"] != "narrator"]
+            text = (f" {'; '.join(talk)}." if talk else "") + (
+                f" Leave a clear empty area near the top of the panel for {len(p['lines'])} balloon(s), added later." if p["lines"] else "")
         sfx = f' Hand-drawn sound effect: "{p["sfx"]}".' if p["sfx"] else ""
         panels.append(f"Panel {i} ({_SIZES[p['size']]}): {p['shot']}. {p['action']} (Present: {who}.){text}{sfx}")
     return (
@@ -146,10 +155,14 @@ def page_prompt(script: dict, page: dict, names: dict[str, str], ref_order: list
         f"{len(page['panels'])} panels with clean gutters:\n" + "\n".join(panels) + "\n"
         f"Every character matches their model sheet in each panel (face, hair, outfit, prop): {refs or 'no sheet provided'}. "
         "Place them in the scene; never reproduce the sheet layout.\n"
-        f"Letter the dialogue in clear {LANGUAGES.get(language, 'French')} capitals with correct accents, spelled exactly as given, "
-        "balloon tails pointing at the speaker. The only text on the page is those balloons, captions and sound effects: "
-        "no page number, no title, no name labels. Panel descriptions are directions to draw, not text to print.\n"
-        f"{ink(palette)}" + (f"\nCorrection requested: {fix}" if fix else "")
+        + (f"Letter the dialogue in clear {LANGUAGES.get(language, 'French')} capitals with correct accents, spelled exactly as given, "
+           "balloon tails pointing at the speaker. The only text on the page is those balloons, captions and sound effects: "
+           "no page number, no title, no name labels. Panel descriptions are directions to draw, not text to print.\n"
+           if lettered else
+           "Draw NO lettering at all: no speech balloons, no thought bubbles, no caption boxes, no written words, no page number, "
+           "no name labels. The only text allowed is the hand-drawn sound effects listed. Keep the empty areas requested for the "
+           "balloons free of important detail.\n")
+        + f"{ink(palette)}" + (f"\nCorrection requested: {fix}" if fix else "")
     )
 
 
@@ -179,13 +192,16 @@ CHECK_SCHEMA = {
 }
 
 
-def editor_system(palette: str, rules: str) -> str:
+def editor_system(palette: str, rules: str, lettered: bool = True) -> str:
+    lettering = ("4. Lettering errors: a balloon on the wrong speaker, misspelt or garbled words, text that is not in the script."
+                 if lettered else
+                 "4. Any lettering on the page: a balloon, caption box or written word (only the scripted sound effects are allowed).")
     return f"""You are a demanding manga editor reviewing one generated page against its script and the model sheets.
 Reject the page if you can see any of the following:
 1. A character who does not match their sheet (hair, face, build, outfit, prop{', colours' if palette == 'color' else ''}), or two characters swapped, merged or duplicated.
 2. Broken anatomy or objects: extra or missing fingers or limbs, objects with doubled parts or fused together.
 3. The same drawing used for two panels, or a scripted panel missing.
-4. Lettering errors: a balloon on the wrong speaker, misspelt or garbled words, text that is not in the script.
+{lettering}
 5. A forbidden scene from this list (put its label in "rule"):
 {rules}
 When you reject, say in one short sentence what to fix and where."""

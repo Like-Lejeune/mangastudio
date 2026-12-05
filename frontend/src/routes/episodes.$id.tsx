@@ -1,11 +1,11 @@
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
-import { Check, ChevronLeft, ChevronRight, Loader, Maximize2, RotateCcw, Trash2, X } from "lucide-react";
-import { api, ACTIVE, statusLabel, type Episode } from "@/lib/api";
+import { Check, ChevronLeft, ChevronRight, Loader, Maximize2, PenLine, RotateCcw, Trash2, X } from "lucide-react";
+import { api, ACTIVE, statusLabel, type BalloonText, type Episode } from "@/lib/api";
 import { intlLocale, tr } from "@/lib/i18n";
 import { useMe } from "@/lib/session";
-import { btnClass, Button, Card, Container, ErrorNote, Field, PageTitle, Pill, RequireAuth, Textarea } from "@/components/ink";
+import { btnClass, Button, Card, Container, ErrorNote, Field, Input, PageTitle, Pill, RequireAuth, Textarea } from "@/components/ink";
 import { cn } from "@/lib/utils";
 import { DonnerAvis } from "@/components/DonnerAvis";
 import { PartagerChapitre } from "@/components/PartagerChapitre";
@@ -28,9 +28,9 @@ export const Route = createFileRoute("/episodes/$id")({
 const stageLabel = (s: string) => ({
   design: tr("Design des personnages", "Character design"), script: tr("Scénario", "Script"), moderation: tr("Modération", "Moderation"),
   sheet: tr("Fiches modèles", "Model sheets"), page: tr("Pages", "Pages"), check: tr("Relecture", "Review"),
-  cover: tr("Couverture", "Cover"), redraw: tr("Redessins demandés", "Requested redraws"),
+  cover: tr("Couverture", "Cover"), redraw: tr("Redessins demandés", "Requested redraws"), lettering: tr("Placement des bulles", "Balloon placement"),
 } as Record<string, string>)[s] ?? s;
-const STAGE_ORDER = ["design", "script", "moderation", "sheet", "page", "check", "cover", "redraw"];   // ordre du pipeline
+const STAGE_ORDER = ["design", "script", "moderation", "sheet", "page", "check", "lettering", "cover", "redraw"];   // ordre du pipeline
 const steps = () => [["designing", tr("Design des personnages", "Character design")], ["writing", tr("Écriture du scénario", "Writing the script")],
   ["moderating", tr("Vérification du contenu", "Checking content")], ["drawing", tr("Dessin des pages", "Drawing pages")]] as const;
 const fmt = (n: number | undefined) => (n ?? 0).toLocaleString(intlLocale());
@@ -166,6 +166,9 @@ function EpisodePage() {
             <Button className="ml-auto" disabled={drawn === 0} onClick={() => setReader(true)}><Maximize2 size={20} strokeWidth={2} aria-hidden />{tr("Plein écran", "Full screen")}</Button>
           </div>
           {redrawing && <p role="status" className="mt-4 font-bold text-indigo">{tr("Redessin en cours…", "Redrawing…")}</p>}
+          {page && page.status === "done" && (page.texts?.length ?? 0) > 0 && !active && !redrawing && (
+            <EditTexts key={`${page.id}-${page.url}`} pageId={String(page.id)} texts={page.texts!} episodeId={ep.id} />
+          )}
           {me?.plan.redraw && page && (page.url || page.status === "failed") && !active && ep.status !== "blocked" && !redrawing && (
             <Redraw key={page.id} pageId={String(page.id)} onSent={() => setRedrawing({ pageId: String(page.id), attempts: page.attempts ?? 0, at: Date.now() })} />
           )}
@@ -217,6 +220,52 @@ function Redraw({ pageId, onSent }: { pageId: string; onSent: () => void }) {
         </Field>
         {(m.error as { code?: string } | null)?.code !== "blocked_terms" && <ErrorNote error={m.error} />}
         <Button type="submit" disabled={m.isPending}>{tr("Redessiner cette page · 1 crédit", "Redraw this page · 1 credit")}</Button>
+      </form>
+    </Card>
+  );
+}
+
+const KIND = (k: BalloonText["kind"]) => ({
+  speech: tr("Bulle", "Balloon"), thought: tr("Pensée", "Thought"), shout: tr("Cri", "Shout"), caption: tr("Récitatif", "Caption"),
+})[k];
+
+/** Moteur de bulles : le texte n'est pas dessiné, on le corrige sans redessiner la page (gratuit). */
+function EditTexts({ pageId, texts, episodeId }: { pageId: string; texts: BalloonText[]; episodeId: string }) {
+  const qc = useQueryClient();
+  const [open, setOpen] = useState(false);
+  const [values, setValues] = useState<Record<string, string>>(() => Object.fromEntries(texts.map((t) => [t.id, t.text])));
+  const changed = texts.filter((t) => (values[t.id] ?? "").trim() !== t.text);
+  const m = useMutation({
+    mutationFn: () => api(`/pages/${pageId}/texts`, { method: "PUT", body: { texts: Object.fromEntries(changed.map((t) => [t.id, values[t.id]])) } }),
+    onSuccess: () => { setOpen(false); qc.invalidateQueries({ queryKey: ["episode", episodeId] }); },
+  });
+  if (!open) {
+    return (
+      <Button className="mt-6" onClick={() => setOpen(true)}>
+        <PenLine size={20} strokeWidth={2} aria-hidden />{tr("Modifier les textes · gratuit", "Edit the text · free")}
+      </Button>
+    );
+  }
+  return (
+    <Card className="mt-6 max-w-[560px]">
+      <form className="flex flex-col gap-4" onSubmit={(e) => { e.preventDefault(); if (changed.length) m.mutate(); else setOpen(false); }}>
+        <p className="text-encre-douce">
+          {tr("Les bulles de cette page sont posées par MangaStudio : corrigez une faute ou une réplique, le dessin ne change pas.",
+            "The balloons on this page are set by MangaStudio: fix a typo or a line, the drawing stays the same.")}
+        </p>
+        {texts.map((t) => {
+          const panel = Number(t.id.slice(1).split("l")[0]);
+          return (
+            <Field key={t.id} label={`${tr("Case", "Panel")} ${panel} · ${KIND(t.kind)}`} htmlFor={`bulle-${t.id}`}>
+              <Input id={`bulle-${t.id}`} required maxLength={160} value={values[t.id] ?? ""} onChange={(e) => setValues((v) => ({ ...v, [t.id]: e.target.value }))} />
+            </Field>
+          );
+        })}
+        <ErrorNote error={m.error} />
+        <div className="flex flex-wrap gap-3">
+          <Button type="submit" variant="primary" disabled={m.isPending}>{m.isPending ? tr("Lettrage…", "Lettering…") : tr("Enregistrer", "Save")}</Button>
+          <Button type="button" onClick={() => { setValues(Object.fromEntries(texts.map((t) => [t.id, t.text]))); setOpen(false); }}>{tr("Annuler", "Cancel")}</Button>
+        </div>
       </form>
     </Card>
   );

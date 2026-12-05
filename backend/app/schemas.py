@@ -64,6 +64,11 @@ class RedrawIn(BaseModel):
     note: str = Field(min_length=3, max_length=300)
 
 
+class TextsIn(BaseModel):
+    """Textes des bulles corrigés par l'auteur : identifiant de bulle (« p2l1 ») → nouveau texte."""
+    texts: dict[str, str] = Field(max_length=40)
+
+
 class CheckoutIn(BaseModel):
     product: Literal["creator", "studio", "pack", "pack15", "pack25", "don"]
     # Pour un don seulement : montant libre en FCFA.
@@ -104,6 +109,10 @@ class AdminStatusIn(BaseModel):
 
 class AdminRoleIn(BaseModel):
     is_admin: bool
+
+
+class AdminBetaIn(BaseModel):
+    enabled: bool
 
 
 class TestimonialIn(BaseModel):

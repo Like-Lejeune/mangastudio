@@ -1,10 +1,12 @@
 """Épisodes : lancement (admission), suivi, compteur d'usage, reprise, redessin."""
+import asyncio
+
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy import delete, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
-from app import budget, storage, usage
+from app import budget, lettering, storage, usage
 from app.config import get_settings
 from app.db import get_session
 from app.i18n import tr
@@ -19,11 +21,11 @@ from app.models import (
     Series,
     User,
 )
-from app.pipeline.runner import delivered_images, remaining_images
+from app.pipeline.runner import delivered_images, folder, remaining_images
 from app.plans import MIN_PAGES
 from app.queue import enqueue
 from app.routers.series import owned_series, refuse_blocked, refuse_protected
-from app.schemas import EpisodeIn, RedrawIn
+from app.schemas import EpisodeIn, RedrawIn, TextsIn
 from app.security import verified_user
 from app.services import current_plan
 
@@ -80,7 +82,8 @@ async def create_episode(series_id: str, body: EpisodeIn, user: User = Depends(v
     await budget.guard(session)
 
     number = (await session.execute(select(func.coalesce(func.max(Episode.number), 0)).where(Episode.series_id == series.id))).scalar_one() + 1
-    episode = Episode(series_id=series.id, number=number, direction=body.direction, page_count=body.page_count)
+    episode = Episode(series_id=series.id, number=number, direction=body.direction, page_count=body.page_count,
+                      lettering=lettering.mode_for(user))
     session.add(episode)
     await session.flush()
     session.add_all(EpisodeCharacter(episode_id=episode.id, character_id=c.id) for c in cast)
@@ -95,10 +98,10 @@ async def episode_out(session: AsyncSession, e: Episode) -> dict:
     """État complet d'un épisode (épisode chargé avec ses pages, sa série et sa distribution)."""
     return {
         "id": e.id, "series_id": e.series_id, "number": e.number, "title": e.title, "status": e.status, "error": tr(e.error),
-        "page_count": e.page_count, "direction": e.direction, "summary": e.summary,
+        "page_count": e.page_count, "direction": e.direction, "summary": e.summary, "lettering": e.lettering,
         "cast": [{"id": ec.character.id, "name": ec.character.name, "sheet_url": storage.url(ec.character.sheet_path)} for ec in e.cast],
         "pages": [{"id": p.id, "number": p.number, "status": p.status, "url": storage.url(p.image_path), "attempts": p.attempts,
-                   "editor_note": p.editor_note} for p in e.pages],
+                   "editor_note": p.editor_note, "texts": lettering.texts_of(p.layout)} for p in e.pages],
         "usage": await usage.episode_usage(session, e.id),
         "share_url": f"{get_settings().frontend_url.split(',')[0].strip().rstrip('/')}/lire/{e.share_token}" if e.share_token else None,
     }
@@ -235,3 +238,36 @@ async def redraw(page_id: str, body: RedrawIn, user: User = Depends(verified_use
     await session.commit()
     await enqueue("redraw_page", page.id, body.note)
     return {"id": page.id, "status": "pending"}
+
+
+@router.put("/pages/{page_id}/texts")
+async def edit_texts(page_id: str, body: TextsIn, user: User = Depends(verified_user), session: AsyncSession = Depends(get_session)):
+    """Corrige le texte des bulles d'une page lettrée par MangaStudio. Gratuit : aucune image n'est redessinée."""
+    page = await session.get(Page, page_id)
+    if not page:
+        raise HTTPException(404, "Page introuvable.")
+    e = await owned_episode(session, user, page.episode_id)
+    if not page.layout or not page.art_path or page.status != "done":
+        raise HTTPException(409, "Le texte de cette page fait partie du dessin : il ne peut pas être modifié.")
+    if e.status in RUNNING:
+        raise HTTPException(409, "L'épisode est encore en cours de génération.")
+    known = {b["id"] for b in page.layout.get("balloons", [])}
+    texts = {k: " ".join(v.split()) for k, v in body.texts.items() if k in known}
+    if any(not v for v in texts.values()):
+        raise HTTPException(422, "Une bulle ne peut pas être vide.")
+    if any(len(v) > lettering.MAX_TEXT for v in texts.values()):
+        raise HTTPException(422, f"Une bulle contient au plus {lettering.MAX_TEXT} caractères.")
+    joined = "\n".join(texts.values())
+    await refuse_blocked(session, user, joined)
+    refuse_protected(joined)
+    layout = lettering.with_texts(page.layout, texts)
+    layout["version"] = int(page.layout.get("version", 0)) + 1
+    art = await storage.load(page.art_path)
+    try:
+        data, mime = await asyncio.to_thread(lettering.letter, art, layout)
+    except lettering.NotRaster:
+        data, mime = art, "image/svg+xml"
+    page.image_path = await storage.save(f"series/{e.series.id}/{folder(e)}/page-{page.number}-t{layout['version']}", data, mime)
+    page.layout = layout
+    await session.commit()
+    return {"id": page.id, "url": storage.url(page.image_path), "texts": lettering.texts_of(layout)}

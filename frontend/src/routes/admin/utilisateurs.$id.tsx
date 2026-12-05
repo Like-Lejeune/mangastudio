@@ -44,6 +44,7 @@ function UserPage() {
           <PlanAction id={u.id} current={u.plan.id} />
           <StatusAction id={u.id} active={u.is_active} disabled={self} />
           <RoleAction id={u.id} isAdmin={u.is_admin} disabled={self} />
+          <BetaLetteringAction id={u.id} enabled={u.beta_lettering} engine={u.lettering_engine} />
         </div>
       </Section>
 
@@ -239,6 +240,25 @@ function RoleAction({ id, isAdmin, disabled }: { id: string; isAdmin: boolean; d
           <Button type="submit" className="self-start" disabled={m.isPending || !sure}>{isAdmin ? "Retirer les droits" : "Rendre administrateur"}</Button>
         </>
       )}
+    </ActionCard>
+  );
+}
+
+function BetaLetteringAction({ id, enabled, engine }: { id: string; enabled: boolean; engine: UserDetail["lettering_engine"] }) {
+  const m = useAction(id, "beta-lettering");
+  return (
+    <ActionCard title="Moteur de bulles (bêta)" m={m} done="Réglage enregistré : il vaut pour les prochains épisodes."
+      onSubmit={(e) => { e.preventDefault(); m.mutate({ enabled: !enabled }); }}>
+      <p className="text-[14px] leading-5 text-encre-douce">
+        Le dessinateur livre les planches sans texte et MangaStudio pose les bulles : orthographe exacte, textes modifiables
+        gratuitement par l'auteur. Les épisodes déjà lancés ne changent pas.
+      </p>
+      {engine === "all" && <p className="font-bold">Réglage serveur LETTERING_ENGINE=all : tous les comptes l'ont déjà.</p>}
+      {engine === "off" && <p className="font-bold">Réglage serveur LETTERING_ENGINE=off : la bêta est coupée pour tout le monde.</p>}
+      <div className="flex flex-wrap items-center gap-3">
+        {enabled ? <Pill tone="succes">Activé pour ce compte</Pill> : <Pill>Mode historique</Pill>}
+        <Button type="submit" disabled={m.isPending}>{enabled ? "Revenir au mode historique" : "Activer pour ce compte"}</Button>
+      </div>
     </ActionCard>
   );
 }

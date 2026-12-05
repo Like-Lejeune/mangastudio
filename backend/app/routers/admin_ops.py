@@ -11,6 +11,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
 from app import budget, usage
+from app.config import get_settings
 from app.db import get_session
 from app.models import (
     AdminAction,
@@ -18,6 +19,7 @@ from app.models import (
     Episode,
     EpisodeCharacter,
     ModerationEvent,
+    Page,
     Payment,
     PaymentIntent,
     Publication,
@@ -35,7 +37,13 @@ from app.routers.episodes import (
     delete_series,
     episode_out,
 )
-from app.schemas import AdminCreditsIn, AdminPlanIn, AdminRoleIn, AdminStatusIn
+from app.schemas import (
+    AdminBetaIn,
+    AdminCreditsIn,
+    AdminPlanIn,
+    AdminRoleIn,
+    AdminStatusIn,
+)
 from app.security import admin_user
 from app.services import aware, current_plan
 
@@ -236,6 +244,7 @@ async def user_detail(user_id: str, session: AsyncSession = Depends(get_session)
     return {
         "id": u.id, "email": u.email, "display_name": u.display_name, "is_admin": u.is_admin, "is_active": u.is_active,
         "email_verified": u.email_verified,
+        "beta_lettering": u.beta_lettering, "lettering_engine": get_settings().lettering_engine,
         "created_at": iso(u.created_at),
         "plan": {"id": plan.id, "name": plan.name},
         "subscription": {"plan": sub.plan, "status": sub.status, "provider": sub.provider, "period_end": iso(sub.period_end)} if sub else None,
@@ -247,6 +256,7 @@ async def user_detail(user_id: str, session: AsyncSession = Depends(get_session)
         "payment_intents": [{"reference": i.reference, "product": i.product, "amount": i.amount, "currency": i.currency,
                              "operator": i.operator, "status": i.status, "error": i.error, "created_at": iso(i.created_at)} for i in intents],
         "episodes": [{"id": e.id, "number": e.number, "title": e.title, "series_title": st, "status": e.status, "page_count": e.page_count,
+                      "lettering": e.lettering,
                       "created_at": iso(e.created_at), **costs.get(e.id, {"cost_usd": 0, "images": 0, "tokens": 0})} for e, st in episodes],
         "moderation_events": [{"id": m.id, "checkpoint": m.checkpoint, "action": m.action, "rule": m.rule, "excerpt": m.excerpt,
                                "created_at": iso(m.created_at)} for m in mods],
@@ -339,6 +349,46 @@ async def set_role(user_id: str, body: AdminRoleIn, admin: User = Depends(admin_
     log(session, admin, "role", "user", u.id, "devient administrateur" if body.is_admin else "n'est plus administrateur")
     await session.commit()
     return {"is_admin": u.is_admin}
+
+
+@router.post("/users/{user_id}/beta-lettering")
+async def set_beta_lettering(user_id: str, body: AdminBetaIn, admin: User = Depends(admin_user), session: AsyncSession = Depends(get_session)):
+    """Active ou coupe le moteur de bulles pour ce compte (ses prochains épisodes seulement)."""
+    u = await get_user_or_404(session, user_id)
+    u.beta_lettering = body.enabled
+    log(session, admin, "beta_lettrage", "user", u.id, "bêta du moteur de bulles activée" if body.enabled else "bêta du moteur de bulles coupée")
+    await session.commit()
+    return {"beta_lettering": u.beta_lettering}
+
+
+@router.get("/lettering")
+async def lettering_compare(days: int = Query(90, ge=7, le=365), session: AsyncSession = Depends(get_session)):
+    """Lettrage par le dessinateur (« ia ») contre moteur de bulles : coût réel et qualité, sur les épisodes terminés."""
+    since = datetime.now(timezone.utc) - timedelta(days=days)
+    out = {}
+    for mode in ("ia", "moteur"):
+        ids = (await session.execute(select(Episode.id).where(
+            Episode.lettering == mode, Episode.status == "done", Episode.created_at >= since))).scalars().all()
+        if not ids:
+            out[mode] = {"episodes": 0, "pages": 0, "cost_per_page_usd": 0.0, "cost_lettering_per_page_usd": 0.0,
+                         "editor_redraw_rate": 0.0, "user_redraws_per_page": 0.0, "edited_pages": 0}
+            continue
+        pages = (await session.execute(select(Page).where(Page.episode_id.in_(ids), Page.status == "done"))).scalars().all()
+        n = max(1, len(pages))
+        costs = dict((await session.execute(select(UsageEvent.stage, func.sum(UsageEvent.cost_micro_usd))
+                                            .where(UsageEvent.episode_id.in_(ids)).group_by(UsageEvent.stage))).all())
+        redraws = (await session.execute(select(func.count()).where(
+            UsageEvent.episode_id.in_(ids), UsageEvent.stage == "redraw"))).scalar_one()
+        page_cost = sum((costs.get(s) or 0) for s in ("page", "check", "lettering", "redraw"))
+        out[mode] = {
+            "episodes": len(ids), "pages": len(pages),
+            "cost_per_page_usd": round(page_cost / 1e6 / n, 4),
+            "cost_lettering_per_page_usd": round((costs.get("lettering") or 0) / 1e6 / n, 4),
+            "editor_redraw_rate": round(sum(1 for p in pages if p.attempts > 1) / n, 3),
+            "user_redraws_per_page": round(redraws / n, 3),
+            "edited_pages": sum(1 for p in pages if (p.layout or {}).get("version")),
+        }
+    return {"days": days, "engine": get_settings().lettering_engine, "modes": out}
 
 
 # ─── Épisodes ─────────────────────────────────────────────────────────────────

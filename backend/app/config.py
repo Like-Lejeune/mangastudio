@@ -69,6 +69,8 @@ class Settings(BaseSettings):
     single_pass_max_pages: int = 8   # au-delà : plan puis lots
     script_batch_size: int = 4
     page_concurrency: int = 4
+    # Moteur de bulles : "off" (personne), "beta" (comptes activés par un administrateur), "all" (tous les nouveaux épisodes).
+    lettering_engine: str = "beta"
 
     stripe_secret_key: str = ""
     stripe_webhook_secret: str = ""

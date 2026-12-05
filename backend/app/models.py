@@ -12,6 +12,7 @@ from sqlalchemy import (
     String,
     Text,
     UniqueConstraint,
+    false,
     true,
 )
 from sqlalchemy.orm import Mapped, mapped_column, relationship
@@ -54,6 +55,8 @@ class User(Base):
     last_refill_week: Mapped[str | None] = mapped_column(String(8), nullable=True)   # ex. 2026-W48
     # Langue du site et des e-mails : fr | en (vide : celle du navigateur).
     locale: Mapped[str | None] = mapped_column(String(5), nullable=True)
+    # Bêta du moteur de bulles (activée par un administrateur, compte par compte).
+    beta_lettering: Mapped[bool] = mapped_column(Boolean, default=False, server_default=false())
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
 
 
@@ -163,6 +166,9 @@ class Episode(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
     # Lien de lecture public : vide = chapitre privé. Couper le lien le remet à vide.
     share_token: Mapped[str | None] = mapped_column(String(32), unique=True, nullable=True)
+    # Qui pose le texte : "ia" (le dessinateur, mode historique) ou "moteur" (MangaStudio pose les bulles).
+    # Fixé au lancement : changer le réglage ne touche pas un épisode en cours.
+    lettering: Mapped[str] = mapped_column(String(10), default="ia", server_default="ia")
 
     series: Mapped[Series] = relationship(back_populates="episodes")
     pages: Mapped[list["Page"]] = relationship(back_populates="episode", order_by="Page.number")
@@ -188,6 +194,9 @@ class Page(Base):
     image_path: Mapped[str | None] = mapped_column(String(255))
     attempts: Mapped[int] = mapped_column(Integer, default=0)
     editor_note: Mapped[str] = mapped_column(Text, default="")
+    # Moteur de bulles : dessin sans texte et position des bulles (image_path = planche lettrée).
+    art_path: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    layout: Mapped[dict | None] = mapped_column(JSON, nullable=True)
 
     episode: Mapped[Episode] = relationship(back_populates="pages")
 

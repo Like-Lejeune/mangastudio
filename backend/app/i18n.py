@@ -41,6 +41,9 @@ PLAN_EN = {"Découverte": "Discovery", "Créateur": "Creator", "Studio": "Studio
 STYLE_EN = {"Shōnen": "Shōnen", "Shōjo": "Shōjo", "Seinen": "Seinen", "Kodomo": "Kodomo", "Afro-manga": "Afro-manga"}
 
 EXACT: dict[str, str] = {
+    # Moteur de bulles
+    "Le texte de cette page fait partie du dessin : il ne peut pas être modifié.": "The text on this page is part of the drawing: it cannot be edited.",
+    "Une bulle ne peut pas être vide.": "A balloon cannot be empty.",
     # Comptes et sessions
     "Connexion requise.": "Please sign in.",
     "Session expirée, reconnectez-vous.": "Your session has expired, please sign in again.",
@@ -138,6 +141,8 @@ def _plan(m: re.Match) -> str:
 
 
 PATTERNS: list[tuple[re.Pattern, object]] = [
+    (re.compile(r"^Une bulle contient au plus (?P<n>\d+) caractères\.$"),
+     lambda m: f"A balloon holds at most {m['n']} characters."),
     (re.compile(r"^Trop de tentatives\. Réessayez dans (?P<n>\d+) minutes?\.$"),
      lambda m: f"Too many attempts. Try again in {m['n']} minute{'s' if int(m['n']) > 1 else ''}."),
     (re.compile(r"^Code incorrect\. Encore (?P<n>\d+) essais?\.$"),

@@ -34,6 +34,7 @@ export type AdminEpisode = {
 };
 export type UserDetail = {
   id: string; email: string; display_name: string; is_admin: boolean; is_active: boolean; email_verified: boolean; created_at: string;
+  beta_lettering: boolean; lettering_engine: "off" | "beta" | "all";
   plan: { id: string; name: string };
   subscription: { plan: string; status: string; provider: string; period_end: string } | null;
   credits: { total: number; monthly: number; pack: number };
@@ -64,6 +65,13 @@ export const PLAN_LABEL: Record<string, string> = { free: "Découverte", creator
 export const KIND_LABEL: Record<string, string> = { grant: "Attribution", reserve: "Réserve", refund: "Remboursement", expire: "Retrait ou expiration" };
 export const CHECKPOINT_LABEL: Record<string, string> = { input: "Saisie", script: "Scénario", image: "Image" };
 export const ACTION_LABEL: Record<string, string> = {
-  credits: "Crédits", plan: "Plan", suspend: "Suspension", reactivate: "Réactivation", role: "Rôle", term: "Mot bloqué", scene_rule: "Scène interdite", budget_alert: "Alerte budget IA", testimonial: "Avis", verify_email: "Adresse confirmée", referral: "Parrainage", publication: "Publication", episode_abandon: "Épisode abandonné", episode_delete: "Épisode supprimé", series_delete: "Série supprimée", contest: "Concours", contest_results: "Résultats de concours",
+  credits: "Crédits", plan: "Plan", suspend: "Suspension", reactivate: "Réactivation", role: "Rôle", term: "Mot bloqué", scene_rule: "Scène interdite", budget_alert: "Alerte budget IA", testimonial: "Avis", verify_email: "Adresse confirmée", referral: "Parrainage", publication: "Publication", episode_abandon: "Épisode abandonné", episode_delete: "Épisode supprimé", series_delete: "Série supprimée", contest: "Concours", contest_results: "Résultats de concours", beta_lettrage: "Moteur de bulles",
 };
 export const INTENT_LABEL: Record<string, string> = { pending: "En attente", paid: "Payé", failed: "Échoué" };
+
+/** Lettrage par le dessinateur (« ia ») contre moteur de bulles, sur les épisodes terminés. */
+export type LetteringMode = {
+  episodes: number; pages: number; cost_per_page_usd: number; cost_lettering_per_page_usd: number;
+  editor_redraw_rate: number; user_redraws_per_page: number; edited_pages: number;
+};
+export type LetteringCompare = { days: number; engine: "off" | "beta" | "all"; modes: { ia: LetteringMode; moteur: LetteringMode } };

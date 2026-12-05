@@ -3,6 +3,7 @@ import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { Download } from "lucide-react";
 import { api, downloadFile } from "@/lib/api";
+import type { LetteringCompare, LetteringMode } from "@/lib/admin";
 import { Button, ErrorNote } from "@/components/ink";
 import { cn } from "@/lib/utils";
 
@@ -161,10 +162,55 @@ function Indicateurs() {
           </tbody>
         </table>
       </div>
+      <Lettrage />
       <p className="mt-6 text-[13px] text-encre-douce">
         Depuis le début : {n.format(m.totals.users)} inscrits, {n.format(m.totals.episodes_done)} épisodes terminés, {n.format(m.totals.likes)} « j'aime ».
         Les dons ne sont pas comptés dans le chiffre d'affaires. Calculé le {new Date(m.generated_at).toLocaleString("fr-FR")}.
       </p>
+    </>
+  );
+}
+
+const usd4 = (v: number) => `${v.toLocaleString("fr-FR", { minimumFractionDigits: 3, maximumFractionDigits: 4 })} $`;
+
+/** Étude du moteur de bulles : coût réel par page et qualité, comparés au mode historique. */
+function Lettrage() {
+  const { data, error } = useQuery({ queryKey: ["admin", "lettering"], queryFn: () => api<LetteringCompare>("/admin/lettering") });
+  if (error) return <ErrorNote error={error} />;
+  if (!data) return null;
+  const rows: [string, (x: LetteringMode) => string][] = [
+    ["Épisodes terminés", (x) => n.format(x.episodes)],
+    ["Pages livrées", (x) => n.format(x.pages)],
+    ["Coût IA par page (dessin, relecture, bulles, redessins)", (x) => (x.pages ? usd4(x.cost_per_page_usd) : "—")],
+    ["dont placement des bulles", (x) => (x.pages ? usd4(x.cost_lettering_per_page_usd) : "—")],
+    ["Pages redessinées par la relecture", (x) => (x.pages ? pct(Math.round(x.editor_redraw_rate * 1000) / 10) : "—")],
+    ["Redessins payés par les auteurs, par page", (x) => (x.pages ? String(x.user_redraws_per_page).replace(".", ",") : "—")],
+    ["Pages dont l'auteur a corrigé le texte (gratuit)", (x) => n.format(x.edited_pages)],
+  ];
+  const engine = { off: "coupé pour tous", beta: "comptes en bêta seulement", all: "tous les nouveaux épisodes" }[data.engine];
+  return (
+    <>
+      <h2 className="mb-1 mt-12 font-display text-[22px] leading-[28px]">Moteur de bulles ({data.days} jours)</h2>
+      <p className="mb-3 text-[14px] text-encre-douce">
+        Texte dessiné par le dessinateur (mode historique) ou bulles posées par MangaStudio. Réglage serveur : {engine}.
+        La bêta s'ouvre compte par compte depuis la fiche d'un utilisateur.
+      </p>
+      <div className="overflow-x-auto rounded-[8px] border-2 border-encre bg-bulle">
+        <table className="w-full min-w-[560px] text-[14px]">
+          <thead>
+            <tr className="border-b-2 border-encre text-right">
+              <th className="p-3 text-left">Sur les épisodes terminés</th><th className="p-3">Mode historique</th><th className="p-3">Moteur de bulles</th>
+            </tr>
+          </thead>
+          <tbody>
+            {rows.map(([label, f]) => (
+              <tr key={label} className="tabular border-b border-encre/20 text-right last:border-0">
+                <td className="p-3 text-left">{label}</td><td className="p-3">{f(data.modes.ia)}</td><td className="p-3">{f(data.modes.moteur)}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
     </>
   );
 }
