@@ -20,6 +20,7 @@ export function Footer() {
           <ul>
             <li><Link to="/" hash="tarifs" className={lien}>{t("Tarifs", "Pricing")}</Link></li>
             <li><Link to="/styles" className={lien}>{t("Les styles", "Styles")}</Link></li>
+            <li><Link to="/cas-usage" className={lien}>{t("Cas d'usage", "Use cases")}</Link></li>
             <li><Link to="/galerie" className={lien}>{t("À lire", "Read")}</Link></li>
             <li><Link to="/concours" className={lien}>{t("Concours", "Contests")}</Link></li>
             <li><Link to="/abonnements" className={lien}>{t("Abonnements", "Plans")}</Link></li>

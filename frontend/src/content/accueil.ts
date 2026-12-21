@@ -15,7 +15,7 @@ export type Partenaire = { nom: string; logo?: string; lien?: string };
 export type Avis = {
   texte: string;        // 280 caractères au plus pour rester lisible dans la bulle
   nom: string;          // tel que la personne accepte d'être citée
-  role: string;         // ex. « Autrice de la série … », « Enseignante, Douala »
+  role: string;         // ex. « Autrice de la série … », « Enseignante »
   photo?: string;
   note?: 1 | 2 | 3 | 4 | 5;
 };
@@ -30,7 +30,7 @@ export const AVIS: Avis[] = [
 
 /** Idées tirées au hasard par le bouton « Une idée au hasard » de la page d'accueil (français, anglais). */
 export const IDEES: [string, string][] = [
-  ["Une lycéenne de Douala entend un masque ancien lui parler… et tout bascule.", "A Douala schoolgirl hears an ancient mask speak to her… and everything changes."],
+  ["Une lycéenne entend un masque ancien lui parler… et tout bascule.", "A schoolgirl hears an ancient mask speak to her… and everything changes."],
   ["Un moto-taximan découvre que sa moto peut remonter le temps de dix minutes.", "A moto-taxi driver discovers his bike can turn back time by ten minutes."],
   ["Deux rivales du même lycée doivent faire équipe pour gagner le tournoi de football.", "Two rivals from the same school must team up to win the football tournament."],
   ["Le chat de grand-mère garde en secret la porte entre deux mondes.", "Grandma's cat secretly guards the gate between two worlds."],

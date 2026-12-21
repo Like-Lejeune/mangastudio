@@ -98,7 +98,7 @@ export function DonnerAvis({ episodeId, compact = false }: { episodeId?: string;
           <Field label={tr("Nom affiché", "Display name")} htmlFor="avis-nom" hint={<p className="text-[12px] text-encre-douce">{tr("Ex. « Awa N. » : prénom et initiale suffisent", "E.g. “Awa N.”: first name and initial are enough")}</p>}>
             <Input id="avis-nom" required minLength={2} maxLength={60} value={nom} onChange={(e) => setNom(e.target.value)} />
           </Field>
-          <Field label={tr("Qui êtes-vous ? (facultatif)", "Who are you? (optional)")} htmlFor="avis-role" hint={<p className="text-[12px] text-encre-douce">{tr("Ex. « Étudiant, Yaoundé »", "E.g. “Student, Yaoundé”")}</p>}>
+          <Field label={tr("Qui êtes-vous ? (facultatif)", "Who are you? (optional)")} htmlFor="avis-role" hint={<p className="text-[12px] text-encre-douce">{tr("Ex. « Étudiante, passionnée de manga »", "E.g. “Student, manga fan”")}</p>}>
             <Input id="avis-role" maxLength={80} value={role} onChange={(e) => setRole(e.target.value)} />
           </Field>
         </div>

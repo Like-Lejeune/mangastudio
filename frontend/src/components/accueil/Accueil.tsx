@@ -1,7 +1,7 @@
 import { Link, useNavigate } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
 import { useEffect, useRef, useState, type CSSProperties, type FormEvent, type ReactNode } from "react";
-import { ArrowRight, BookOpen, Check, Dices, Gift, Languages, PenLine, Smartphone, Sparkles, Star, Users } from "lucide-react";
+import { ArrowRight, BookOpen, Briefcase, Check, Dices, FlaskConical, Gift, GraduationCap, HeartHandshake, Hourglass, Landmark, Languages, PenLine, Smartphone, Sparkles, Star, Users } from "lucide-react";
 import { api, planName, type Plans } from "@/lib/api";
 import { getLang, intlLocale, tr } from "@/lib/i18n";
 import { AVIS, CLE_IDEE, IDEES, PARTENAIRES, type Avis, type Partenaire } from "@/content/accueil";
@@ -16,7 +16,7 @@ import { BandeauConcours } from "@/components/BandeauConcours";
 import type { PageGalerie, TriGalerie } from "@/lib/galerie";
 
 /** Ajoute .anime quand l'élément arrive à l'écran (une seule fois). */
-function useRevele<T extends HTMLElement>() {
+export function useRevele<T extends HTMLElement>() {
   const ref = useRef<T>(null);
   const [vu, setVu] = useState(false);
   useEffect(() => {
@@ -30,7 +30,7 @@ function useRevele<T extends HTMLElement>() {
   return [ref, vu] as const;
 }
 
-function Revele({ children, className, delai = 0, as: Tag = "div" }: { children: ReactNode; className?: string; delai?: number; as?: "div" | "li" }) {
+export function Revele({ children, className, delai = 0, as: Tag = "div" }: { children: ReactNode; className?: string; delai?: number; as?: "div" | "li" }) {
   const [ref, vu] = useRevele<HTMLDivElement & HTMLLIElement>();
   return <Tag ref={ref} className={cn("revele", vu && "anime", className)} style={{ "--d": `${delai}s` } as CSSProperties}>{children}</Tag>;
 }
@@ -84,7 +84,7 @@ export function Accueil() {
             <IdeeEclair />
             <ul className="mt-6 flex flex-wrap gap-x-5 gap-y-2 text-[14px] font-bold">
               <li className="flex items-center gap-1.5"><Gift size={18} strokeWidth={2} aria-hidden />{plans ? tr(`${plans.plans[0]?.credits} crédits offerts`, `${plans.plans[0]?.credits} free credits`) : tr("Crédits offerts", "Free credits")}</li>
-              <li className="flex items-center gap-1.5"><Smartphone size={18} strokeWidth={2} aria-hidden />Orange Money · MTN MoMo</li>
+              <li className="flex items-center gap-1.5"><Smartphone size={18} strokeWidth={2} aria-hidden />{tr("Paiement mobile money", "Mobile money payments")}</li>
               <li className="flex items-center gap-1.5"><Languages size={18} strokeWidth={2} aria-hidden />Français · English</li>
             </ul>
           </div>
@@ -146,7 +146,7 @@ export function Accueil() {
             [BookOpen, `${studio?.max_pages ?? 24}`, tr("pages par épisode", "pages per episode"), tr("avec le plan Studio", "with the Studio plan"), "-2deg"],
             [Users, `${studio?.max_characters ?? 10}`, tr("personnages par épisode", "characters per episode"), tr("visages gardés d'une page à l'autre", "faces kept from page to page"), "1.5deg"],
             [Languages, "FR · EN", tr("bulles lettrées", "lettered balloons"), tr("dans la langue de votre série", "in your series' language"), "-1deg"],
-            [Smartphone, "Mobile money", tr("pour payer", "to pay"), tr("MTN et Orange, en FCFA", "MTN and Orange, in FCFA"), "2deg"],
+            [Smartphone, "Mobile money", tr("pour payer", "to pay"), tr("sans carte bancaire", "no bank card needed"), "2deg"],
           ] as const).map(([Icone, chiffre, quoi, detail, r], i) => (
             <Revele as="li" key={quoi} delai={i * 0.1}>
               <div className="carte-penchee flex h-full items-start gap-4 rounded-[8px] border-2 border-papier bg-[#1f1b17] p-5" style={{ "--r": r } as CSSProperties}>
@@ -189,6 +189,7 @@ export function Accueil() {
 
       {/* ───── Pour qui ───── */}
       <PourQui />
+      <TeaserCasUsage />
 
       {/* ───── Tarifs ───── */}
       <section id="tarifs" className="mx-auto max-w-[1200px] scroll-mt-24 px-4 py-20 sm:px-6">
@@ -228,10 +229,10 @@ export function Accueil() {
         })()}
       </section>
 
-      {/* ───── Fait au Cameroun ───── */}
+      {/* ───── Signature ───── */}
       <p className="mx-auto mb-10 flex max-w-[1200px] items-center justify-center gap-2 px-4 text-center text-[15px] font-bold sm:px-6">
         <Sparkles size={18} strokeWidth={2} aria-hidden className="text-vermillon" />
-        {tr("Imaginé et fabriqué à Yaoundé par ", "Designed and built in Yaoundé by ")}<a href="https://psikalab.space" target="_blank" rel="noreferrer" className="text-indigo underline">PsikaLab</a>
+        {tr("Un studio imaginé et fabriqué par ", "A studio designed and built by ")}<a href="https://psikalab.space" target="_blank" rel="noreferrer" className="text-indigo underline">PsikaLab</a>
       </p>
 
       {/* ───── Appel final ───── */}
@@ -437,7 +438,7 @@ function Quete({ maxPages, maxPersos }: { maxPages: number; maxPersos: number })
       <Etape n={1} delai={0} r="-1.5deg" titre={tr("Racontez l'idée", "Tell your idea")}
         texte={tr("Une phrase ou une page, le style de la série et la langue des bulles.", "A sentence or a page, the series' style and the balloon language.")}>
         <p className="label-caps">{tr("Votre idée", "Your idea")}</p>
-        <p className="mt-1 rounded-[4px] border-2 border-encre bg-papier p-2 text-[14px] leading-5">{tr("Une lycéenne de Douala entend un masque ancien lui parler…", "A Douala schoolgirl hears an ancient mask speak to her…")}</p>
+        <p className="mt-1 rounded-[4px] border-2 border-encre bg-papier p-2 text-[14px] leading-5">{tr("Une lycéenne entend un masque ancien lui parler…", "A schoolgirl hears an ancient mask speak to her…")}</p>
         <div className="mt-3 flex flex-wrap gap-1.5">{chip("Shōnen")}{chip("Shōjo")}{chip("Afro-manga", true)}{chip("Seinen")}</div>
         <div className="mt-2 flex gap-1.5">{chip("Français", true)}{chip("English")}</div>
       </Etape>
@@ -501,6 +502,35 @@ function PourQui() {
           </Revele>
         ))}
       </ul>
+    </section>
+  );
+}
+
+
+/** Aperçu des cas d'usage : huit pastilles qui mènent chacune à sa section de la page dédiée. */
+function TeaserCasUsage() {
+  const items = [
+    [GraduationCap, "ecole", tr("École", "School")], [FlaskConical, "sciences", tr("Sciences", "Science")],
+    [Hourglass, "histoire", tr("Histoire", "History")], [Landmark, "cultures", tr("Cultures", "Cultures")],
+    [Languages, "langues", tr("Langues", "Languages")], [HeartHandshake, "sensibilisation", tr("Sensibilisation", "Awareness")],
+    [Briefcase, "formation", tr("Formation", "Training")], [Users, "familles", tr("Familles", "Families")],
+  ] as const;
+  return (
+    <section className="mx-auto max-w-[1200px] px-4 pt-20 sm:px-6">
+      <Titre sur={tr("Cas d'usage", "Use cases")} sous={tr("Apprendre, transmettre, sensibiliser : le manga raconte bien plus que des combats.", "Learn, pass on, raise awareness: manga tells much more than fights.")}>
+        {tr("Bien plus qu'un loisir", "Much more than a hobby")}
+      </Titre>
+      <ul className="grid grid-cols-2 gap-4 sm:grid-cols-4">
+        {items.map(([Icone, id, nom], i) => (
+          <Revele as="li" key={id} delai={i * 0.06}>
+            <Link to="/cas-usage" hash={id} className={cn("carte-penchee flex items-center gap-3 rounded-[8px] border-2 border-encre p-4 font-bold shadow-ink", i % 2 ? "bg-bulle" : "bg-soleil")}
+              style={{ "--r": i % 2 ? "1.5deg" : "-1.5deg" } as CSSProperties}>
+              <Icone size={24} strokeWidth={2} aria-hidden />{nom}
+            </Link>
+          </Revele>
+        ))}
+      </ul>
+      <p className="mt-8 text-center"><Link to="/cas-usage" className={cn(btnClass(), "gigote")}>{tr("Voir tous les cas d'usage", "See all use cases")}<ArrowRight size={18} strokeWidth={2.5} aria-hidden /></Link></p>
     </section>
   );
 }

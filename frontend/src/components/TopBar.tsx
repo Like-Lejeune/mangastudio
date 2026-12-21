@@ -61,6 +61,7 @@ export function TopBar() {
           </>
         ) : token === null ? (
           <div className="ml-auto flex flex-wrap items-center gap-2">
+            <Link to="/cas-usage" className={navCls} activeProps={{ className: "text-vermillon" }}>{t("Cas d'usage", "Use cases")}</Link>
             <Link to="/galerie" className={navCls} activeProps={{ className: "text-vermillon" }}>{t("À lire", "Read")}</Link>
             <Link to="/concours" className={navCls} activeProps={{ className: "text-vermillon" }}>{t("Concours", "Contests")}</Link>
             <Link to="/faq" className={navCls} activeProps={{ className: "text-vermillon" }}>FAQ</Link>

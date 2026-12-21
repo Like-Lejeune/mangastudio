@@ -12,6 +12,7 @@ import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as AbonnementsRouteImport } from './routes/abonnements'
 import { Route as AdminRouteImport } from './routes/admin'
+import { Route as CasUsageRouteImport } from './routes/cas-usage'
 import { Route as ConnexionRouteImport } from './routes/connexion'
 import { Route as ContactRouteImport } from './routes/contact'
 import { Route as FaqRouteImport } from './routes/faq'
@@ -59,6 +60,11 @@ const AbonnementsRoute = AbonnementsRouteImport.update({
 const AdminRoute = AdminRouteImport.update({
   id: '/admin',
   path: '/admin',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const CasUsageRoute = CasUsageRouteImport.update({
+  id: '/cas-usage',
+  path: '/cas-usage',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ConnexionRoute = ConnexionRouteImport.update({
@@ -231,6 +237,7 @@ export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/abonnements': typeof AbonnementsRoute
   '/admin': typeof AdminRouteWithChildren
+  '/cas-usage': typeof CasUsageRoute
   '/connexion': typeof ConnexionRoute
   '/contact': typeof ContactRoute
   '/faq': typeof FaqRoute
@@ -268,6 +275,7 @@ export interface FileRoutesByFullPath {
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/abonnements': typeof AbonnementsRoute
+  '/cas-usage': typeof CasUsageRoute
   '/connexion': typeof ConnexionRoute
   '/contact': typeof ContactRoute
   '/faq': typeof FaqRoute
@@ -307,6 +315,7 @@ export interface FileRoutesById {
   '/': typeof IndexRoute
   '/abonnements': typeof AbonnementsRoute
   '/admin': typeof AdminRouteWithChildren
+  '/cas-usage': typeof CasUsageRoute
   '/connexion': typeof ConnexionRoute
   '/contact': typeof ContactRoute
   '/faq': typeof FaqRoute
@@ -347,6 +356,7 @@ export interface FileRouteTypes {
     | '/'
     | '/abonnements'
     | '/admin'
+    | '/cas-usage'
     | '/connexion'
     | '/contact'
     | '/faq'
@@ -384,6 +394,7 @@ export interface FileRouteTypes {
   to:
     | '/'
     | '/abonnements'
+    | '/cas-usage'
     | '/connexion'
     | '/contact'
     | '/faq'
@@ -422,6 +433,7 @@ export interface FileRouteTypes {
     | '/'
     | '/abonnements'
     | '/admin'
+    | '/cas-usage'
     | '/connexion'
     | '/contact'
     | '/faq'
@@ -461,6 +473,7 @@ export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   AbonnementsRoute: typeof AbonnementsRoute
   AdminRoute: typeof AdminRouteWithChildren
+  CasUsageRoute: typeof CasUsageRoute
   ConnexionRoute: typeof ConnexionRoute
   ContactRoute: typeof ContactRoute
   FaqRoute: typeof FaqRoute
@@ -503,6 +516,13 @@ declare module '@tanstack/react-router' {
       path: '/admin'
       fullPath: '/admin'
       preLoaderRoute: typeof AdminRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/cas-usage': {
+      id: '/cas-usage'
+      path: '/cas-usage'
+      fullPath: '/cas-usage'
+      preLoaderRoute: typeof CasUsageRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/connexion': {
@@ -779,6 +799,7 @@ const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   AbonnementsRoute: AbonnementsRoute,
   AdminRoute: AdminRouteWithChildren,
+  CasUsageRoute: CasUsageRoute,
   ConnexionRoute: ConnexionRoute,
   ContactRoute: ContactRoute,
   FaqRoute: FaqRoute,
