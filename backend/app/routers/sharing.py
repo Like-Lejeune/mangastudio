@@ -17,7 +17,7 @@ from app.config import get_settings
 from app.db import get_session
 from app.models import Episode, PdfDownload, User
 from app.routers.episodes import owned_episode
-from app.security import verified_user
+from app.security import adult_user, verified_user
 from app.services import current_plan
 
 router = APIRouter(tags=["partage"])
@@ -39,7 +39,7 @@ class ShareIn(BaseModel):
 
 
 @router.post("/episodes/{episode_id}/share")
-async def set_share(episode_id: str, body: ShareIn, user: User = Depends(verified_user), session: AsyncSession = Depends(get_session)):
+async def set_share(episode_id: str, body: ShareIn, user: User = Depends(adult_user), session: AsyncSession = Depends(get_session)):
     """Active (nouveau lien) ou coupe le lien public. Un lien coupé ne fonctionne plus jamais."""
     e = await owned_episode(session, user, episode_id)
     if body.enabled:

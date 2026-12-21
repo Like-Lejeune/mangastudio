@@ -15,7 +15,7 @@ from app.i18n import tr
 from app.models import Episode, Like, Publication, User
 from app.routers.admin_ops import PAGE_SIZE, iso, log, page_of
 from app.routers.episodes import owned_episode
-from app.security import admin_user, optional_user, verified_user
+from app.security import admin_user, adult_user, optional_user, verified_user
 
 router = APIRouter(tags=["galerie"])
 LIKES_PER_HOUR = 60
@@ -49,7 +49,7 @@ async def my_publication(episode_id: str, user: User = Depends(verified_user), s
 
 
 @router.post("/episodes/{episode_id}/publication")
-async def request_publication(episode_id: str, body: PublishIn, user: User = Depends(verified_user), session: AsyncSession = Depends(get_session)):
+async def request_publication(episode_id: str, body: PublishIn, user: User = Depends(adult_user), session: AsyncSession = Depends(get_session)):
     """Propose le chapitre à la galerie. Il n'y apparaît qu'après validation par l'équipe."""
     e = await owned_episode(session, user, episode_id)
     if e.status != "done":

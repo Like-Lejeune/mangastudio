@@ -38,7 +38,11 @@ export function AuthForm({ mode }: { mode: "login" | "register" }) {
         )}
         <form className="mt-6 flex flex-col gap-4" onSubmit={(e) => { e.preventDefault(); m.mutate(); }}>
           {reg && <Field label={t("Nom affiché", "Display name")} htmlFor="name"><Input id="name" required maxLength={60} value={name} onChange={(e) => setName(e.target.value)} autoComplete="nickname" /></Field>}
-          <Field label={t("Adresse e-mail", "Email address")} htmlFor="email"><Input id="email" type="email" required value={email} onChange={(e) => setEmail(e.target.value)} autoComplete="email" /></Field>
+          {reg
+            ? <Field label={t("Adresse e-mail", "Email address")} htmlFor="email"><Input id="email" type="email" required value={email} onChange={(e) => setEmail(e.target.value)} autoComplete="email" /></Field>
+            : <Field label={t("E-mail ou identifiant élève", "Email or student username")} htmlFor="email" hint={<p className="text-[13px] text-encre-douce">{t("Élève : tapez l'identifiant donné par votre enseignant, par exemple awa.k7m3x2.", "Student: type the username your teacher gave you, for example awa.k7m3x2.")}</p>}>
+                <Input id="email" type="text" inputMode="email" autoCapitalize="none" spellCheck={false} required value={email} onChange={(e) => setEmail(e.target.value)} autoComplete="username" />
+              </Field>}
           <Field label={t("Mot de passe", "Password")} htmlFor="pw" hint={reg ? <p className="text-[12px] text-encre-douce">{t("8 caractères au moins.", "At least 8 characters.")}</p> : undefined}>
             <Input id="pw" type="password" required minLength={reg ? 8 : undefined} value={password} onChange={(e) => setPassword(e.target.value)} autoComplete={reg ? "new-password" : "current-password"} />
           </Field>

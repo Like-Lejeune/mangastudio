@@ -41,6 +41,17 @@ PLAN_EN = {"Découverte": "Discovery", "Créateur": "Creator", "Studio": "Studio
 STYLE_EN = {"Shōnen": "Shōnen", "Shōjo": "Shōjo", "Seinen": "Seinen", "Kodomo": "Kodomo", "Afro-manga": "Afro-manga"}
 
 EXACT: dict[str, str] = {
+    # Espace classe
+    "Les comptes élèves n'ont pas accès à cette fonction : demandez à votre enseignant.":
+        "Student accounts cannot use this feature: ask your teacher.",
+    "Cette adresse est réservée aux comptes élèves.": "This address is reserved for student accounts.",
+    "Classe introuvable.": "Class not found.",
+    "Élève introuvable.": "Student not found.",
+    "Confirmez avoir l'accord des parents ou de l'établissement pour créer des comptes élèves.":
+        "Confirm that you have the consent of the parents or the school to create student accounts.",
+    "Cette classe est archivée.": "This class is archived.",
+    "Indiquez au moins un prénom.": "Enter at least one first name.",
+    "Aucun élève actif à créditer.": "No active student to give credits to.",
     # Moteur de bulles
     "Le texte de cette page fait partie du dessin : il ne peut pas être modifié.": "The text on this page is part of the drawing: it cannot be edited.",
     "Une bulle ne peut pas être vide.": "A balloon cannot be empty.",
@@ -148,6 +159,11 @@ def _plan(m: re.Match) -> str:
 
 
 PATTERNS: list[tuple[re.Pattern, object]] = [
+    (re.compile(r"^Vous avez déjà (?P<n>\d+) classes actives : archivez-en une d'abord\.$"),
+     lambda m: f"You already have {m['n']} active classes: archive one first."),
+    (re.compile(r"^Une classe compte au plus (?P<n>\d+) élèves\.$"), lambda m: f"A class holds at most {m['n']} students."),
+    (re.compile(r"^Il faut (?P<t>\d+) crédits pour donner (?P<a>\d+) crédits à (?P<n>\d+) élève\(s\) ; vous en avez (?P<h>\d+)\.$"),
+     lambda m: f"You need {m['t']} credits to give {m['a']} credits to {m['n']} student(s); you have {m['h']}."),
     (re.compile(r"^La traduction s'est interrompue \((?P<e>\w+)\)\. Réessayez\.$"),
      lambda m: f"The translation was interrupted ({m['e']}). Please try again."),
     (re.compile(r"^Une bulle contient au plus (?P<n>\d+) caractères\.$"),

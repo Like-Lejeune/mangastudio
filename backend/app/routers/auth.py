@@ -8,11 +8,11 @@ from fastapi import APIRouter, Depends, HTTPException, Request
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app import growth, i18n, mailer, ratelimit, usage
+from app import classes, growth, i18n, mailer, ratelimit, usage
 from app.config import get_settings
 from app.db import get_session
 from app.disposable import is_disposable
-from app.models import CreditLedger, User
+from app.models import Classroom, CreditLedger, User
 from app.plans import PLANS
 from app.schemas import ForgotIn, Login, ProfileIn, Register, ResetIn, VerifyIn
 from app.security import create_token, current_user, hash_password, verify_password
@@ -58,6 +58,8 @@ async def register(body: Register, request: Request, session: AsyncSession = Dep
     ratelimit.check(key, settings.register_max_per_hour, 3600)
     ratelimit.add(key)
     email = body.email.strip().lower()
+    if email.endswith("@" + classes.DOMAINE):
+        raise HTTPException(422, "Cette adresse est réservée aux comptes élèves.")
     if is_disposable(email):
         raise HTTPException(422, {"code": "disposable_email", "message": "Les adresses e-mail temporaires ne sont pas acceptées. Utilisez votre adresse habituelle."})
     existant = (await session.execute(select(User).where(User.email == email))).scalar_one_or_none()
@@ -125,7 +127,7 @@ async def resend_code(user: User = Depends(current_user), session: AsyncSession 
 @router.post("/auth/login")
 async def login(body: Login, request: Request, session: AsyncSession = Depends(get_session)):
     settings = get_settings()
-    email = body.email.lower()
+    email = classes.connexion_vers_email(body.email)     # e-mail, ou identifiant d'un compte élève
     ip = ratelimit.client_ip(request)
     window = settings.login_window_minutes * 60
     per_account, per_ip = f"login:{ip}:{email}", f"login-ip:{ip}"
@@ -153,12 +155,24 @@ async def me(user: User = Depends(current_user), session: AsyncSession = Depends
     return {
         "id": user.id, "email": user.email, "display_name": user.display_name, "is_admin": user.is_admin,
         "email_verified": user.email_verified, "locale": user.locale,
+        "role": user.role, "classroom": await _classroom(session, user),
         "credits": await usage.balance(session, user.id),
         "weekly_refill": refill,
         "plan": {"id": plan.id, "name": plan.name, "max_characters": plan.max_characters, "max_pages": plan.max_pages,
                  "color": plan.color, "redraw": plan.redraw},
         "subscription": {"status": sub.status, "provider": sub.provider, "period_end": sub.period_end.isoformat()} if sub else None,
     }
+
+
+async def _classroom(session: AsyncSession, user: User) -> dict | None:
+    """Pour un élève : sa classe et son enseignant. Pour un enseignant : le nombre de ses classes."""
+    if user.role == "eleve" and user.classroom_id:
+        c = await session.get(Classroom, user.classroom_id)
+        if c:
+            teacher = await session.get(User, c.owner_id)
+            return {"id": c.id, "name": c.name, "teacher": teacher.display_name if teacher else "",
+                    "username": classes.identifiant_de(user.email)}
+    return None
 
 
 @router.patch("/me")
@@ -183,7 +197,7 @@ async def forgot_password(body: ForgotIn, request: Request, session: AsyncSessio
     for key in (f"reset-ip:{ip}", f"reset-minute:{email}", f"reset-heure:{email}"):
         ratelimit.add(key)
     user = (await session.execute(select(User).where(User.email == email))).scalar_one_or_none()
-    if user and user.is_active:
+    if user and user.is_active and user.role != "eleve":   # un élève n'a pas d'e-mail : l'enseignant le dépanne
         code = f"{secrets.randbelow(10**6):06d}"
         user.reset_code_hash = _hash("reset:" + code)
         user.reset_expires_at = datetime.now(timezone.utc) + timedelta(minutes=CODE_MINUTES)

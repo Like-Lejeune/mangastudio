@@ -134,10 +134,40 @@
   background-image: repeating-conic-gradient(from 0deg at 50% 50%, rgb(255 255 255 / 0.13) 0deg 2deg, transparent 2deg 9deg);
 }
 
+/* ───────────── Accueil ludique : mascotte, autocollants, quête ───────────── */
+@keyframes flotter { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-7px); } }
+@keyframes cligner { 0%, 91%, 100% { transform: scaleY(1); } 94% { transform: scaleY(0.1); } }
+@keyframes saluer { 0%, 100% { transform: rotate(0); } 50% { transform: rotate(-24deg); } }
+@keyframes gigoter { 0%, 100% { transform: rotate(0); } 25% { transform: rotate(-3deg); } 75% { transform: rotate(3deg); } }
+@keyframes tourner { to { transform: rotate(360deg); } }
+@keyframes remplir { from { width: 0; } to { width: 100%; } }
+@keyframes rebond { 0%, 100% { transform: translateY(0) rotate(var(--r, 0deg)); } 50% { transform: translateY(-6px) rotate(var(--r, 0deg)); } }
+
+.flotte { animation: flotter 3.2s ease-in-out infinite; }
+.cligne { transform-box: fill-box; transform-origin: center; animation: cligner 4.6s ease-in-out infinite; }
+.salue { animation: saluer 1.1s ease-in-out infinite; }
+.tourne { animation: tourner 14s linear infinite; }
+.rebondit { animation: rebond 2.4s ease-in-out infinite; }
+.gigote:hover, .gigote:focus-visible { animation: gigoter 0.45s ease-in-out 2; }
+.remplit { width: 0; }
+.anime .remplit { animation: remplir 2.6s cubic-bezier(0.5, 0, 0.3, 1) 0.5s forwards; }
+.carte-penchee { transition: transform 0.2s ease, box-shadow 0.2s ease; }
+.carte-penchee:hover { transform: translateY(-6px) rotate(var(--r, -1.5deg)); box-shadow: 8px 8px 0 var(--encre); }
+
 @media (prefers-reduced-motion: reduce) {
   .trait { stroke-dashoffset: 0; }
   .aplat, .pop, .revele { opacity: 1; transform: none; }
   .anime .trait, .anime .aplat, .anime .pop, .anime .vibre, .defilement-piste { animation: none; }
+  .flotte, .cligne, .salue, .tourne, .rebondit, .gigote:hover, .gigote:focus-visible { animation: none; }
+  .remplit, .anime .remplit { width: 100%; animation: none; }
+  .carte-penchee, .carte-penchee:hover { transition: none; transform: none; }
   .revele { transition: none; }
   .defilement { overflow-x: auto; }
+}
+
+/* Espace classe : seules les cartes de connexion s'impriment. */
+@media print {
+  header, footer { display: none !important; }
+  body { background: #fff; }
+  .zone-impression { margin: 0; }
 }

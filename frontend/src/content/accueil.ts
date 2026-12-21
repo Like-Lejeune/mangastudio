@@ -27,3 +27,18 @@ export const PARTENAIRES: Partenaire[] = [
 export const AVIS: Avis[] = [
   // { texte: "…", nom: "Prénom N.", role: "…", note: 5 },
 ];
+
+/** Idées tirées au hasard par le bouton « Une idée au hasard » de la page d'accueil (français, anglais). */
+export const IDEES: [string, string][] = [
+  ["Une lycéenne de Douala entend un masque ancien lui parler… et tout bascule.", "A Douala schoolgirl hears an ancient mask speak to her… and everything changes."],
+  ["Un moto-taximan découvre que sa moto peut remonter le temps de dix minutes.", "A moto-taxi driver discovers his bike can turn back time by ten minutes."],
+  ["Deux rivales du même lycée doivent faire équipe pour gagner le tournoi de football.", "Two rivals from the same school must team up to win the football tournament."],
+  ["Le chat de grand-mère garde en secret la porte entre deux mondes.", "Grandma's cat secretly guards the gate between two worlds."],
+  ["Une cheffe de cuisine affronte des esprits gourmands au marché de nuit.", "A young chef battles greedy spirits at the night market."],
+  ["Le jour de l'examen, un élève se réveille dans le corps de son professeur.", "On exam day, a student wakes up in his teacher's body."],
+  ["Une jeune inventrice construit un robot avec les pièces d'une vieille radio.", "A young inventor builds a robot out of an old radio's parts."],
+  ["Un gardien de phare voit chaque nuit un navire qui n'existe plus.", "Every night, a lighthouse keeper sees a ship that no longer exists."],
+];
+
+/** Clé où l'idée tapée sur la page d'accueil attend l'inscription, pour préremplir la première série. */
+export const CLE_IDEE = "mangastudio.idee";

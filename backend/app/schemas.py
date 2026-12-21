@@ -36,6 +36,8 @@ class SeriesIn(BaseModel):
     style: Literal["shonen", "shojo", "seinen", "kodomo", "afro"] = "shonen"
     palette: Literal["bw", "color"] = "bw"
     language: Literal["fr", "en"] = "fr"
+    # Modèle pédagogique : guide le scénariste (vide : histoire libre).
+    template: Literal["", "conte", "biographie", "sciences", "histoire"] = ""
 
 
 class CharacterEdit(BaseModel):
@@ -134,3 +136,30 @@ class TestimonialStatusIn(BaseModel):
 
 class ProfileIn(BaseModel):
     locale: Literal["fr", "en"]
+
+
+# ─── Espace classe ────────────────────────────────────────────────────────────
+
+class ClassIn(BaseModel):
+    name: str = Field(min_length=2, max_length=80)
+    school: str = Field(default="", max_length=120)
+    consent: bool = False       # l'enseignant atteste l'accord des parents ou de l'établissement
+
+
+class ClassPatch(BaseModel):
+    name: str | None = Field(default=None, min_length=2, max_length=80)
+    school: str | None = Field(default=None, max_length=120)
+    archived: bool | None = None
+
+
+class StudentsIn(BaseModel):
+    names: list[str] = Field(min_length=1, max_length=45)
+
+
+class ClassCreditsIn(BaseModel):
+    amount: int = Field(ge=1, le=200)
+    student_ids: list[str] = Field(default_factory=list, max_length=45)   # vide : toute la classe
+
+
+class ActiveIn(BaseModel):
+    active: bool

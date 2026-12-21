@@ -29,7 +29,12 @@ export function TopBar() {
               <Link to="/" className={navCls} activeProps={{ className: "text-vermillon" }} activeOptions={{ exact: true }}>{t("Mes séries", "My series")}</Link>
               <Link to="/galerie" className={navCls} activeProps={{ className: "text-vermillon" }}>{t("À lire", "Read")}</Link>
               <Link to="/concours" className={navCls} activeProps={{ className: "text-vermillon" }}>{t("Concours", "Contests")}</Link>
-              <Link to="/abonnements" className={navCls} activeProps={{ className: "text-vermillon" }}>{t("Abonnements", "Plans")}</Link>
+              {me?.role === "eleve"
+                ? me.classroom && <span className="inline-flex min-h-11 items-center px-2 text-[14px] font-bold text-encre-douce">{t(`Classe ${me.classroom.name}`, `Class ${me.classroom.name}`)}</span>
+                : <>
+                  <Link to="/abonnements" className={navCls} activeProps={{ className: "text-vermillon" }}>{t("Abonnements", "Plans")}</Link>
+                  <Link to="/classe" className={navCls} activeProps={{ className: "text-vermillon" }}>{t("Espace classe", "Classroom")}</Link>
+                </>}
               <Link to="/faq" className={navCls} activeProps={{ className: "text-vermillon" }}>FAQ</Link>
               {me?.is_admin && <Link to="/admin" className={navCls} activeProps={{ className: "text-vermillon" }}>Administration</Link>}
             </nav>
@@ -37,8 +42,9 @@ export function TopBar() {
               <Link to="/soutenir" className="inline-flex min-h-11 items-center gap-1 rounded-[4px] px-2 font-bold text-vermillon hover:underline" aria-label={t("Nous soutenir", "Support us")}>
                 <Heart size={18} strokeWidth={2.5} aria-hidden /><span className="hidden sm:inline">{t("Soutenir", "Support")}</span>
               </Link>
-              {me && <Pill>{t(`Plan ${planName(me.plan.id, me.plan.name)}`, `${planName(me.plan.id, me.plan.name)} plan`)}</Pill>}
-              {me && (
+              {me && me.role !== "eleve" && <Pill>{t(`Plan ${planName(me.plan.id, me.plan.name)}`, `${planName(me.plan.id, me.plan.name)} plan`)}</Pill>}
+              {me?.role === "eleve" && <Pill tone="soleil"><span className="tabular">{me.credits}</span> {t("crédits", "credits")}</Pill>}
+              {me && me.role !== "eleve" && (
                 <Link to="/gagner" title={t("Gagner des crédits", "Earn credits")} className="rounded-full hover:ring-2 hover:ring-encre">
                   <Pill tone="soleil"><span className="tabular">{me.credits}</span> {t("crédits", "credits")} <span aria-hidden>＋</span></Pill>
                 </Link>

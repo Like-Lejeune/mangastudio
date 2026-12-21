@@ -84,9 +84,12 @@ export type Me = {
   id: string; email: string; is_admin: boolean; email_verified: boolean;
   display_name: string; credits: number; plan: Plan; weekly_refill?: number; locale?: string | null;
   subscription?: { status: string; provider: string; period_end: string } | null;
+  /** Espace classe : « eleve » pour un compte créé par un enseignant (sans e-mail, sans paiement). */
+  role?: "user" | "eleve";
+  classroom?: { id: string; name: string; teacher: string; username: string | null } | null;
 };
 /** `premise` est l'idée de départ saisie à la création (l'API ne renvoie pas de champ `pitch`). */
-export type SeriesItem = { id: string; title: string; premise: string; cover_url?: string | null };
+export type SeriesItem = { id: string; title: string; premise: string; cover_url?: string | null; template?: string };
 export type Character = { id: string; name: string; role: string; description: string; sheet_url?: string | null };
 export type EpisodeItem = { id: string; number: number; title?: string | null; status: string; page_count: number };
 export type SeriesDetail = SeriesItem & { style?: string; palette?: "bw" | "color"; language?: string; characters: Character[]; episodes: EpisodeItem[] };
@@ -101,7 +104,7 @@ export type PageItem = {
 };
 export type TranslationState = { status: "pending" | "done" | "failed"; error?: string };
 /** lettering : « ia » = texte dessiné par le dessinateur ; « moteur » = bulles posées par MangaStudio. */
-export type Episode = EpisodeItem & { series_id?: string; error?: string | null; pages: PageItem[]; usage?: Usage | null; share_url?: string | null; lettering?: "ia" | "moteur";
+export type Episode = EpisodeItem & { series_id?: string; error?: string | null; pages: PageItem[]; usage?: Usage | null; share_url?: string | null; lettering?: "ia" | "moteur"; readonly?: boolean;
   language?: string; translations?: Record<string, TranslationState> };
 
 export type PlanOffer = Plan & { credits: number; price_usd_cents: number; price_xaf: number };

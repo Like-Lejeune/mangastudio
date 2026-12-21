@@ -11,7 +11,7 @@ from app.models import Testimonial, User
 from app.routers.admin_ops import PAGE_SIZE, iso, log, page_of
 from app.routers.series import refuse_blocked
 from app.schemas import TestimonialIn, TestimonialStatusIn
-from app.security import admin_user, current_user, verified_user
+from app.security import admin_user, adult_user, current_user
 
 router = APIRouter(tags=["avis"])
 PUBLIC_LIMIT = 12
@@ -45,7 +45,7 @@ async def mine(user: User = Depends(current_user), session: AsyncSession = Depen
 
 
 @router.put("/testimonials/mine")
-async def submit(body: TestimonialIn, user: User = Depends(verified_user), session: AsyncSession = Depends(get_session)):
+async def submit(body: TestimonialIn, user: User = Depends(adult_user), session: AsyncSession = Depends(get_session)):
     """Dépose ou remplace l'avis du compte. Toute modification repasse en attente de validation."""
     if not body.consent:
         raise HTTPException(422, {"code": "consent_required", "message": "Cochez l'accord de publication pour envoyer votre avis."})

@@ -113,7 +113,17 @@ async def episode_out(session: AsyncSession, e: Episode) -> dict:
 
 @router.get("/episodes/{episode_id}")
 async def get_episode(episode_id: str, user: User = Depends(verified_user), session: AsyncSession = Depends(get_session)):
-    """État complet de l'épisode ; le frontend l'interroge toutes les 2 s pendant la génération."""
+    """État complet de l'épisode ; le frontend l'interroge toutes les 2 s pendant la génération.
+    L'enseignant d'un élève le lit aussi (lecture seule : `readonly`)."""
+    from app.routers.classes import teacher_can_read
+    if user.role != "eleve" and await teacher_can_read(session, user, episode_id):
+        episode = (await session.execute(
+            select(Episode).where(Episode.id == episode_id)
+            .options(selectinload(Episode.pages), selectinload(Episode.series),
+                     selectinload(Episode.cast).selectinload(EpisodeCharacter.character))
+        )).scalar_one()
+        if episode.series.owner_id != user.id:
+            return {**await episode_out(session, episode), "readonly": True}
     return await episode_out(session, await owned_episode(session, user, episode_id))
 
 

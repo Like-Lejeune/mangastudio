@@ -31,6 +31,8 @@ import { Route as AdminModerationRouteImport } from './routes/admin/moderation'
 import { Route as AdminPaiementsRouteImport } from './routes/admin/paiements'
 import { Route as AdminParrainagesRouteImport } from './routes/admin/parrainages'
 import { Route as AdminPublicationsRouteImport } from './routes/admin/publications'
+import { Route as ClasseIndexRouteImport } from './routes/classe.index'
+import { Route as ClasseIdRouteImport } from './routes/classe.$id'
 import { Route as ConcoursIndexRouteImport } from './routes/concours.index'
 import { Route as ConcoursSlugRouteImport } from './routes/concours.$slug'
 import { Route as EpisodesIdRouteImport } from './routes/episodes.$id'
@@ -154,6 +156,16 @@ const AdminPublicationsRoute = AdminPublicationsRouteImport.update({
   path: '/publications',
   getParentRoute: () => AdminRoute,
 } as any)
+const ClasseIndexRoute = ClasseIndexRouteImport.update({
+  id: '/classe/',
+  path: '/classe/',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ClasseIdRoute = ClasseIdRouteImport.update({
+  id: '/classe/$id',
+  path: '/classe/$id',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ConcoursIndexRoute = ConcoursIndexRouteImport.update({
   id: '/concours/',
   path: '/concours/',
@@ -237,11 +249,13 @@ export interface FileRoutesByFullPath {
   '/admin/paiements': typeof AdminPaiementsRoute
   '/admin/parrainages': typeof AdminParrainagesRoute
   '/admin/publications': typeof AdminPublicationsRoute
+  '/classe/$id': typeof ClasseIdRoute
   '/concours/$slug': typeof ConcoursSlugRoute
   '/episodes/$id': typeof EpisodesIdRoute
   '/galerie/$id': typeof GalerieIdRoute
   '/series/$id': typeof SeriesIdRoute
   '/admin/': typeof AdminIndexRoute
+  '/classe/': typeof ClasseIndexRoute
   '/concours/': typeof ConcoursIndexRoute
   '/galerie/': typeof GalerieIndexRoute
   '/admin/concours/$id': typeof AdminConcoursIdRoute
@@ -272,11 +286,13 @@ export interface FileRoutesByTo {
   '/admin/paiements': typeof AdminPaiementsRoute
   '/admin/parrainages': typeof AdminParrainagesRoute
   '/admin/publications': typeof AdminPublicationsRoute
+  '/classe/$id': typeof ClasseIdRoute
   '/concours/$slug': typeof ConcoursSlugRoute
   '/episodes/$id': typeof EpisodesIdRoute
   '/galerie/$id': typeof GalerieIdRoute
   '/series/$id': typeof SeriesIdRoute
   '/admin': typeof AdminIndexRoute
+  '/classe': typeof ClasseIndexRoute
   '/concours': typeof ConcoursIndexRoute
   '/galerie': typeof GalerieIndexRoute
   '/admin/concours/$id': typeof AdminConcoursIdRoute
@@ -309,11 +325,13 @@ export interface FileRoutesById {
   '/admin/paiements': typeof AdminPaiementsRoute
   '/admin/parrainages': typeof AdminParrainagesRoute
   '/admin/publications': typeof AdminPublicationsRoute
+  '/classe/$id': typeof ClasseIdRoute
   '/concours/$slug': typeof ConcoursSlugRoute
   '/episodes/$id': typeof EpisodesIdRoute
   '/galerie/$id': typeof GalerieIdRoute
   '/series/$id': typeof SeriesIdRoute
   '/admin/': typeof AdminIndexRoute
+  '/classe/': typeof ClasseIndexRoute
   '/concours/': typeof ConcoursIndexRoute
   '/galerie/': typeof GalerieIndexRoute
   '/admin/concours/$id': typeof AdminConcoursIdRoute
@@ -347,11 +365,13 @@ export interface FileRouteTypes {
     | '/admin/paiements'
     | '/admin/parrainages'
     | '/admin/publications'
+    | '/classe/$id'
     | '/concours/$slug'
     | '/episodes/$id'
     | '/galerie/$id'
     | '/series/$id'
     | '/admin/'
+    | '/classe/'
     | '/concours/'
     | '/galerie/'
     | '/admin/concours/$id'
@@ -382,11 +402,13 @@ export interface FileRouteTypes {
     | '/admin/paiements'
     | '/admin/parrainages'
     | '/admin/publications'
+    | '/classe/$id'
     | '/concours/$slug'
     | '/episodes/$id'
     | '/galerie/$id'
     | '/series/$id'
     | '/admin'
+    | '/classe'
     | '/concours'
     | '/galerie'
     | '/admin/concours/$id'
@@ -418,11 +440,13 @@ export interface FileRouteTypes {
     | '/admin/paiements'
     | '/admin/parrainages'
     | '/admin/publications'
+    | '/classe/$id'
     | '/concours/$slug'
     | '/episodes/$id'
     | '/galerie/$id'
     | '/series/$id'
     | '/admin/'
+    | '/classe/'
     | '/concours/'
     | '/galerie/'
     | '/admin/concours/$id'
@@ -448,10 +472,12 @@ export interface RootRouteChildren {
   SoutenirRoute: typeof SoutenirRoute
   StylesRoute: typeof StylesRoute
   VerifierRoute: typeof VerifierRoute
+  ClasseIdRoute: typeof ClasseIdRoute
   ConcoursSlugRoute: typeof ConcoursSlugRoute
   EpisodesIdRoute: typeof EpisodesIdRoute
   GalerieIdRoute: typeof GalerieIdRoute
   SeriesIdRoute: typeof SeriesIdRoute
+  ClasseIndexRoute: typeof ClasseIndexRoute
   ConcoursIndexRoute: typeof ConcoursIndexRoute
   GalerieIndexRoute: typeof GalerieIndexRoute
 }
@@ -612,6 +638,20 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AdminPublicationsRouteImport
       parentRoute: typeof AdminRoute
     }
+    '/classe/': {
+      id: '/classe/'
+      path: '/classe'
+      fullPath: '/classe/'
+      preLoaderRoute: typeof ClasseIndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/classe/$id': {
+      id: '/classe/$id'
+      path: '/classe/$id'
+      fullPath: '/classe/$id'
+      preLoaderRoute: typeof ClasseIdRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/concours/': {
       id: '/concours/'
       path: '/concours'
@@ -750,10 +790,12 @@ const rootRouteChildren: RootRouteChildren = {
   SoutenirRoute: SoutenirRoute,
   StylesRoute: StylesRoute,
   VerifierRoute: VerifierRoute,
+  ClasseIdRoute: ClasseIdRoute,
   ConcoursSlugRoute: ConcoursSlugRoute,
   EpisodesIdRoute: EpisodesIdRoute,
   GalerieIdRoute: GalerieIdRoute,
   SeriesIdRoute: SeriesIdRoute,
+  ClasseIndexRoute: ClasseIndexRoute,
   ConcoursIndexRoute: ConcoursIndexRoute,
   GalerieIndexRoute: GalerieIndexRoute,
 }

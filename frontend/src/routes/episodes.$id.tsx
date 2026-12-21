@@ -100,10 +100,15 @@ function EpisodePage() {
   const stepIdx = STEPS.findIndex(([k]) => k === ep.status);
   const finished = ep.status === "done";
   const page = pages[Math.min(current, Math.max(0, pages.length - 1))];
+  const lecture = !!ep.readonly;              // enseignant qui lit l'épisode d'un élève
+  const eleve = me?.role === "eleve";         // pas de partage public, de galerie ni d'avis
 
   return (
     <Container>
-      {ep.series_id && <Link to="/series/$id" params={{ id: String(ep.series_id) }} className="mb-4 inline-flex min-h-11 items-center font-bold text-indigo underline">{tr("Retour à la série", "Back to the series")}</Link>}
+      {lecture
+        ? <Link to="/classe" className="mb-4 inline-flex min-h-11 items-center font-bold text-indigo underline">{tr("Retour à l'espace classe", "Back to the classroom")}</Link>
+        : ep.series_id && <Link to="/series/$id" params={{ id: String(ep.series_id) }} className="mb-4 inline-flex min-h-11 items-center font-bold text-indigo underline">{tr("Retour à la série", "Back to the series")}</Link>}
+      {lecture && <p role="note" className="mb-6 rounded-[4px] border-2 border-encre bg-soleil px-4 py-3 font-bold">{tr("Lecture seule : l'épisode d'un de vos élèves.", "Read only: one of your students' episodes.")}</p>}
       <PageTitle sub={<span className="inline-flex flex-wrap items-center gap-2">{tr("Statut : ", "Status: ")}<Pill tone={finished ? "succes" : active ? "indigo" : "alerte"}>{statusLabel(ep.status)}</Pill></span>}>
         {ep.title || tr(`Épisode ${ep.number}`, `Episode ${ep.number}`)}
       </PageTitle>
@@ -127,7 +132,7 @@ function EpisodePage() {
         })}
       </ol>
 
-      {ep.status === "blocked" && (
+      {!lecture && ep.status === "blocked" && (
         <Card className="mb-8 border-alerte"><p className="font-display text-[24px] leading-[30px] text-alerte">{tr("Épisode arrêté", "Episode stopped")}</p>
           {ep.error && <p className="mt-2">{ep.error}</p>}
           <p className="mt-2 font-bold">{tr("Les crédits non utilisés vous ont été rendus.", "Unused credits have been refunded.")}</p>
@@ -136,7 +141,7 @@ function EpisodePage() {
           )}
         </Card>
       )}
-      {ep.status === "failed" && (
+      {!lecture && ep.status === "failed" && (
         <Card className="mb-8"><p className="font-bold text-alerte">{tr("L'épisode s'est interrompu.", "The episode was interrupted.")}</p>{ep.error && <p className="mt-2">{ep.error}</p>}
           <p className="mt-2 text-[14px] leading-5 text-encre-douce">
             {tr("Reprendre redessine seulement ce qui manque. Si l'interruption revient, abandonnez l'épisode : les crédits non utilisés vous sont rendus et vous pourrez en lancer un nouveau (après avoir modifié vos personnages si besoin).",
@@ -149,7 +154,7 @@ function EpisodePage() {
           </div>
         </Card>
       )}
-      {ep.status === "canceled" && (
+      {!lecture && ep.status === "canceled" && (
         <Card className="mb-8"><p className="font-bold">{tr("Épisode abandonné.", "Episode abandoned.")}</p>
           <p className="mt-2 text-encre-douce">
             {tr("Les crédits non utilisés vous ont été rendus. Pour repartir de zéro, supprimez-le : ses pages et son scénario disparaissent, il n'influence plus la suite de l'histoire, et le prochain épisode reprendra son numéro.",
@@ -177,10 +182,10 @@ function EpisodePage() {
             <Button className="ml-auto" disabled={drawn === 0} onClick={() => setReader(true)}><Maximize2 size={20} strokeWidth={2} aria-hidden />{tr("Plein écran", "Full screen")}</Button>
           </div>
           {redrawing && <p role="status" className="mt-4 font-bold text-indigo">{tr("Redessin en cours…", "Redrawing…")}</p>}
-          {page && page.status === "done" && (page.texts?.length ?? 0) > 0 && !active && !redrawing && (
+          {!lecture && page && page.status === "done" && (page.texts?.length ?? 0) > 0 && !active && !redrawing && (
             <EditTexts key={`${page.id}-${page.url}-${vue}`} pageId={String(page.id)} texts={page.texts!} episodeId={ep.id} lang={vue === original ? undefined : vue} />
           )}
-          {me?.plan.redraw && page && (page.url || page.status === "failed") && !active && ep.status !== "blocked" && !redrawing && (
+          {!lecture && me?.plan.redraw && page && (page.url || page.status === "failed") && !active && ep.status !== "blocked" && !redrawing && (
             <Redraw key={page.id} pageId={String(page.id)} onSent={() => setRedrawing({ pageId: String(page.id), attempts: page.attempts ?? 0, at: Date.now() })} />
           )}
         </section>
@@ -198,10 +203,10 @@ function EpisodePage() {
       </div>
 
       {ep.usage && <UsageCard u={ep.usage} />}
-      {finished && ep.lettering === "moteur" && <TraduireChapitre ep={ep} onVoir={setVersion} />}
-      {finished && <PartagerChapitre ep={ep} lang={vue === original ? undefined : vue} />}
-      {finished && <PublierChapitre episodeId={ep.id} />}
-      {finished && <DonnerAvis episodeId={ep.id} compact />}
+      {finished && !lecture && ep.lettering === "moteur" && <TraduireChapitre ep={ep} onVoir={setVersion} />}
+      {finished && !lecture && !eleve && <PartagerChapitre ep={ep} lang={vue === original ? undefined : vue} />}
+      {finished && !lecture && !eleve && <PublierChapitre episodeId={ep.id} />}
+      {finished && !lecture && !eleve && <DonnerAvis episodeId={ep.id} compact />}
       {reader && <Reader pages={pages.filter((p) => p.url)} onClose={() => setReader(false)} />}
     </Container>
   );

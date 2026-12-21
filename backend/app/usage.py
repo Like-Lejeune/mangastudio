@@ -95,6 +95,31 @@ async def reserve(session: AsyncSession, user_id: str, episode_id: str, amount: 
             session.add(CreditLedger(user_id=user_id, delta=-part, bucket=bucket, kind="reserve", episode_id=episode_id))
 
 
+async def transfer(session: AsyncSession, from_id: str, to_id: str, amount: int, note: str) -> None:
+    """Donne `amount` crédits d'un compte à un autre (espace classe), ou lève InsufficientCredits.
+    Pris d'abord sur le mensuel, puis sur les packs ; arrivent en « pack » (sans expiration)."""
+    await session.execute(select(User.id).where(User.id == from_id).with_for_update())
+    monthly = max(0, await _bucket_balance(session, from_id, "monthly"))
+    pack = max(0, await _bucket_balance(session, from_id, "pack"))
+    if monthly + pack < amount:
+        raise InsufficientCredits(amount, monthly + pack)
+    from_monthly = min(monthly, amount)
+    for bucket, part in (("monthly", from_monthly), ("pack", amount - from_monthly)):
+        if part:
+            session.add(CreditLedger(user_id=from_id, delta=-part, bucket=bucket, kind="transfer", note=note))
+    session.add(CreditLedger(user_id=to_id, delta=amount, bucket="pack", kind="transfer", note=note))
+
+
+async def take_back(session: AsyncSession, from_id: str, to_id: str, note: str) -> int:
+    """Rend à l'enseignant les crédits « pack » encore disponibles d'un élève. Renvoie le nombre rendu."""
+    await session.execute(select(User.id).where(User.id == from_id).with_for_update())
+    left = max(0, await _bucket_balance(session, from_id, "pack"))
+    if left:
+        session.add(CreditLedger(user_id=from_id, delta=-left, bucket="pack", kind="transfer", note=note))
+        session.add(CreditLedger(user_id=to_id, delta=left, bucket="pack", kind="transfer", note=note))
+    return left
+
+
 async def settle(session: AsyncSession, user_id: str, episode_id: str, delivered: int) -> int:
     """Rend la part de la réserve non consommée. Renvoie le nombre de crédits rendus."""
     rows = (await session.execute(

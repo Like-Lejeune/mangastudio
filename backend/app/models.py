@@ -57,6 +57,24 @@ class User(Base):
     locale: Mapped[str | None] = mapped_column(String(5), nullable=True)
     # Bêta du moteur de bulles (activée par un administrateur, compte par compte).
     beta_lettering: Mapped[bool] = mapped_column(Boolean, default=False, server_default=false())
+    # Espace classe : "user" (compte normal) ou "eleve" (compte créé par un enseignant, sans e-mail).
+    role: Mapped[str] = mapped_column(String(10), default="user", server_default="user")
+    classroom_id: Mapped[str | None] = mapped_column(
+        ForeignKey("classrooms.id", ondelete="SET NULL", use_alter=True, name="fk_users_classroom_id"), nullable=True, index=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
+
+
+class Classroom(Base):
+    """Une classe : l'enseignant crée des comptes élèves sans e-mail et leur donne des crédits."""
+    __tablename__ = "classrooms"
+    id: Mapped[str] = mapped_column(String(32), primary_key=True, default=new_id)
+    owner_id: Mapped[str] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    name: Mapped[str] = mapped_column(String(80))
+    school: Mapped[str] = mapped_column(String(120), default="", server_default="")
+    code: Mapped[str] = mapped_column(String(8), unique=True, index=True)   # suffixe des identifiants élèves
+    # L'enseignant atteste avoir l'accord des parents (ou de l'établissement) pour ses élèves mineurs.
+    consent_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
+    archived: Mapped[bool] = mapped_column(Boolean, default=False, server_default=false())
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
 
 
@@ -123,6 +141,8 @@ class Series(Base):
     style: Mapped[str] = mapped_column(String(20), default="shonen")
     palette: Mapped[str] = mapped_column(String(10), default="bw")   # bw | color
     language: Mapped[str] = mapped_column(String(5), default="fr")   # langue des dialogues
+    # Modèle pédagogique : conte, biographie, sciences, histoire (vide : histoire libre).
+    template: Mapped[str] = mapped_column(String(20), default="", server_default="")
     setting: Mapped[str] = mapped_column(Text, default="")
     cover_path: Mapped[str | None] = mapped_column(String(255))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)

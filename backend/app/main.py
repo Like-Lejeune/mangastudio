@@ -17,6 +17,7 @@ from app.routers import (
     admin_ops,
     auth,
     billing,
+    classes,
     contests,
     episodes,
     gallery,
@@ -58,7 +59,7 @@ async def translated_http_error(request, exc: StarletteHTTPException):
     return await http_exception_handler(request, exc)
 
 
-for module in (auth, series, episodes, billing, admin, admin_ops, testimonials, sharing, referrals, gallery, contests, metrics):
+for module in (auth, series, episodes, billing, admin, admin_ops, testimonials, sharing, referrals, gallery, contests, metrics, classes):
     app.include_router(module.router)
 
 # Images en local. En production : stockage S3/R2 et URL signées.

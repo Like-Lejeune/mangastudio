@@ -78,7 +78,7 @@ def character_out(c: Character) -> dict:
 
 def series_out(s: Series, detail: bool = False) -> dict:
     out = {"id": s.id, "title": s.title or "Nouvelle série", "premise": s.premise, "style": s.style, "palette": s.palette,
-           "language": s.language, "cover_url": storage.url(s.cover_path), "created_at": s.created_at.isoformat()}
+           "language": s.language, "template": s.template, "cover_url": storage.url(s.cover_path), "created_at": s.created_at.isoformat()}
     if detail:
         out["characters"] = [character_out(c) for c in s.characters]
         out["episodes"] = [{"id": e.id, "number": e.number, "title": e.title, "status": e.status, "page_count": e.page_count} for e in s.episodes]

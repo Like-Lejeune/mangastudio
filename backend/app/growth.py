@@ -171,7 +171,8 @@ async def weekly_refill(session: AsyncSession, user: User) -> int:
     """À la première visite de la semaine : un compte gratuit confirmé remonte à WEEKLY_REFILL crédits.
     Renvoie le nombre de crédits ajoutés (0 si rien à faire)."""
     semaine = week_key()
-    if user.last_refill_week == semaine or not user.email_verified or not user.is_active:
+    # Un élève reçoit ses crédits de son enseignant, pas de la recharge hebdomadaire.
+    if user.last_refill_week == semaine or not user.email_verified or not user.is_active or user.role == "eleve":
         return 0
     plan, _ = await current_plan(session, user.id)
     user.last_refill_week = semaine

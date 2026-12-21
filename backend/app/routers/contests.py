@@ -14,7 +14,7 @@ from app.models import Contest, ContestEntry, Episode, Publication, User
 from app.pipeline.prompts import STYLES
 from app.routers.admin_ops import iso, log
 from app.routers.gallery import _card, _liked_ids
-from app.security import admin_user, optional_user, verified_user
+from app.security import admin_user, adult_user, optional_user, verified_user
 from app.services import aware
 
 router = APIRouter(tags=["concours"])
@@ -140,7 +140,7 @@ class EnterIn(BaseModel):
 
 
 @router.post("/contests/{slug}/entries", status_code=201)
-async def enter(slug: str, body: EnterIn, user: User = Depends(verified_user), session: AsyncSession = Depends(get_session)):
+async def enter(slug: str, body: EnterIn, user: User = Depends(adult_user), session: AsyncSession = Depends(get_session)):
     c = await _visible(session, slug)
     if C.phase(c) != "en_cours":
         raise HTTPException(409, "Les inscriptions ne sont pas ouvertes." if C.phase(c) == "a_venir" else "Les inscriptions sont closes.")

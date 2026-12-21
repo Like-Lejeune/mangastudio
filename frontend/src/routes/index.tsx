@@ -1,17 +1,19 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useNavigate } from "@tanstack/react-router";
 import { Plus } from "lucide-react";
 import { api, type SeriesItem } from "@/lib/api";
 import { useMe, useToken } from "@/lib/session";
 import { Accueil } from "@/components/accueil/Accueil";
+import { CLE_IDEE } from "@/content/accueil";
+import { MODELES_SERIE, type Modele } from "@/content/modeles";
 import { ApercuGalerie } from "@/components/galerie/ApercuGalerie";
 import { BandeauConcours } from "@/components/BandeauConcours";
 import { styleParId, stylesManga } from "@/content/styles";
 import { getLang, tr } from "@/lib/i18n";
 import { VignetteStyle } from "@/components/StyleManga";
-import { Button, Card, Container, ErrorNote, Field, PageTitle, RequireAuth, Textarea } from "@/components/ink";
+import { Button, Card, Container, ErrorNote, Field, Input, PageTitle, RequireAuth, Textarea } from "@/components/ink";
 import { cn } from "@/lib/utils";
 
 export const Route = createFileRoute("/")({
@@ -53,22 +55,33 @@ function MesSeries() {
   const { data: me } = useMe();
   const qc = useQueryClient();
   const nav = useNavigate();
-  const [idea, setIdea] = useState("");
+  // Idée tapée sur la page d'accueil avant l'inscription : elle préremplit la première série.
+  const [idea, setIdea] = useState(() => { try { return localStorage.getItem(CLE_IDEE) ?? ""; } catch { return ""; } });
+  useEffect(() => { try { localStorage.removeItem(CLE_IDEE); } catch { /* stockage indisponible */ } }, []);
   const { style: styleDemande } = Route.useSearch();
   const [style, setStyle] = useState(styleDemande && styleParId(styleDemande) ? styleDemande : "shonen");
   const [render, setRender] = useState("bw");
   const [lang, setLang] = useState<string>(getLang());       // langue des bulles : celle du site par défaut
+  const [modele, setModele] = useState<Modele>("");
+  const [champs, setChamps] = useState<Record<string, string>>({});
+  // Avec un modèle pédagogique, l'idée est composée à partir des champs guidés.
+  const premise = modele ? MODELES_SERIE[modele].champs().filter((c) => champs[c.id]?.trim()).map((c) => `${c.label} : ${champs[c.id]!.trim()}`).join("\n") : idea;
   const create = useMutation({
-    mutationFn: () => api<{ id: string }>("/series", { body: { premise: idea, style, palette: render, language: lang } }),
+    mutationFn: () => api<{ id: string }>("/series", { body: { premise, style, palette: render, language: lang, template: modele } }),
     onSuccess: (s) => { qc.invalidateQueries({ queryKey: ["series"] }); nav({ to: "/series/$id", params: { id: String(s.id) } }); },
   });
   const blocked = (create.error as { code?: string } | null)?.code === "blocked_terms";
-  const tooShort = idea.trim().length < 8;
+  const tooShort = premise.trim().length < 8;
 
   return (
     <Container>
       <PageTitle sub={me ? tr(`Bonjour ${me.display_name}, voici vos séries.`, `Hello ${me.display_name}, here are your series.`) : undefined}>{tr("Mes séries", "My series")}</PageTitle>
-      <BandeauConcours className="mb-8" />
+      {me?.role === "eleve" ? (
+        <p role="note" className="mb-8 rounded-[4px] border-2 border-encre bg-soleil px-4 py-3 font-bold">
+          {tr(`Classe ${me.classroom?.name ?? ""} · enseignant : ${me.classroom?.teacher ?? ""}. `, `Class ${me.classroom?.name ?? ""} · teacher: ${me.classroom?.teacher ?? ""}. `)}
+          {me.credits > 0 ? tr(`Vous avez ${me.credits} crédits.`, `You have ${me.credits} credits.`) : tr("Pour créer un épisode, demandez des crédits à votre enseignant.", "To create an episode, ask your teacher for credits.")}
+        </p>
+      ) : <BandeauConcours className="mb-8" />}
       {!!me?.weekly_refill && (
         <p role="status" className="mb-6 rounded-[4px] border-2 border-encre bg-soleil px-4 py-3 font-bold">
           {tr(`Recharge de la semaine : +${me.weekly_refill} crédits. `, `Weekly top-up: +${me.weekly_refill} credits. `)}<Link to="/gagner" className="underline">{tr("Gagner plus de crédits", "Earn more credits")}</Link>
@@ -96,12 +109,39 @@ function MesSeries() {
         <Card featured className="h-fit">
           <h2 className="font-display text-[24px] leading-[30px]">{tr("Nouvelle série", "New series")}</h2>
           <form className="mt-6 flex flex-col gap-6" onSubmit={(e) => { e.preventDefault(); if (!tooShort) create.mutate(); }}>
+            <fieldset>
+              <legend className="label-caps mb-2">{tr("Type d'histoire", "Story type")}</legend>
+              <div className="flex flex-wrap gap-2">
+                {(["", ...Object.keys(MODELES_SERIE)] as Modele[]).map((m) => (
+                  <label key={m || "libre"} className={cn("inline-flex min-h-11 cursor-pointer items-center rounded-full border-2 border-encre px-3 text-[14px] font-bold", modele === m ? "bg-vermillon text-sur-vermillon" : "bg-bulle hover:bg-papier")}>
+                    <input type="radio" name="modele" value={m} checked={modele === m} onChange={() => setModele(m)} className="sr-only" />
+                    {m ? MODELES_SERIE[m].nom() : tr("Libre", "Free")}
+                  </label>
+                ))}
+              </div>
+              {modele && <p className="mt-2 text-[13px] leading-5 text-encre-douce">{MODELES_SERIE[modele].aide()}</p>}
+            </fieldset>
+            {modele ? (
+              <div className="flex flex-col gap-4">
+                {MODELES_SERIE[modele].champs().map((c, i) => (
+                  <Field key={c.id} label={c.label} htmlFor={`m-${c.id}`}>
+                    {c.long
+                      ? <Textarea id={`m-${c.id}`} rows={3} maxLength={400} required={i === 0} value={champs[c.id] ?? ""} placeholder={c.exemple}
+                          onChange={(e) => setChamps((v) => ({ ...v, [c.id]: e.target.value }))} />
+                      : <Input id={`m-${c.id}`} maxLength={200} required={i === 0} value={champs[c.id] ?? ""} placeholder={c.exemple}
+                          onChange={(e) => setChamps((v) => ({ ...v, [c.id]: e.target.value }))} />}
+                  </Field>
+                ))}
+                {blocked && <ErrorNote inline error={create.error} />}
+              </div>
+            ) : (
             <Field label={tr("Votre idée", "Your idea")} htmlFor="idea" hint={<>
               <p className="text-right text-[12px] text-encre-douce"><span className="tabular">{idea.length}</span> / <span className="tabular">1500</span></p>
               {blocked && <ErrorNote inline error={create.error} />}
             </>}>
               <Textarea id="idea" required minLength={8} maxLength={1500} value={idea} onChange={(e) => setIdea(e.target.value)} placeholder={tr("Une lycéenne découvre que son chat garde le portail entre deux mondes…", "A schoolgirl discovers her cat guards the gate between two worlds…")} aria-invalid={blocked} />
             </Field>
+            )}
             <fieldset className="flex flex-col gap-2">
               <legend className="label-caps mb-2">{tr("Style", "Style")}</legend>
               <div className="flex flex-col gap-2">

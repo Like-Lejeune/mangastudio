@@ -11,7 +11,7 @@ from app.i18n import tr
 from app.models import PaymentIntent, User
 from app.plans import PACKS, PLANS
 from app.schemas import CheckoutIn
-from app.security import verified_user
+from app.security import adult_user, verified_user
 
 router = APIRouter(tags=["facturation"])
 
@@ -43,7 +43,7 @@ async def operators(user: User = Depends(verified_user)):
 
 
 @router.post("/billing/checkout", status_code=202)
-async def checkout(body: CheckoutIn, user: User = Depends(verified_user), session: AsyncSession = Depends(get_session)):
+async def checkout(body: CheckoutIn, user: User = Depends(adult_user), session: AsyncSession = Depends(get_session)):
     """Démarre un paiement. Mobile money : le client valide sur son téléphone, puis le front
     interroge GET /billing/payments/{reference} jusqu'à `paid` ou `failed`."""
     if body.product == "don" and (body.provider != "trust" or not body.amount):

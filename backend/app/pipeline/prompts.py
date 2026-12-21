@@ -62,6 +62,23 @@ def cast_block(cast: list[dict]) -> str:
     return "\n".join(f'- id "{c["slug"]}": {c["name"]} — {c["role"] or "character"}. Design: {c["look"]}' for c in cast)
 
 
+# Modèles pédagogiques : consignes ajoutées au scénariste (espace classe, écoles, associations).
+TEMPLATES = {
+    "conte": ("This episode is a tale in the African oral tradition. Open with a caption in the voice of a storyteller "
+              "(\"Long ago…\" or \"Listen, children…\"), keep the world simple and vivid, use repetition and a clear test of the hero, "
+              "and end with a final caption that states the moral of the tale in one sentence."),
+    "biographie": ("This episode is an educational biography of a real person. Use ONLY the facts given by the author: never invent dates, "
+                   "names, quotes or events and present them as true. Scenes may be dramatized, but keep them plausible and respectful. "
+                   "Show the person's key choices and what they changed. End with a caption summarizing what the reader should remember."),
+    "sciences": ("This episode teaches a scientific idea through an adventure. The science must be accurate and explained in simple words "
+                 "by the characters, one key idea per panel, with concrete everyday examples. Never state anything false to make the story work. "
+                 "End with a caption that sums up what was learned in two short sentences."),
+    "histoire": ("This episode tells a historical event for learners. Rely on the facts given by the author and on well-established history only; "
+                 "never present invented events, dates or quotes as facts. Dialogue may be imagined but must stay plausible for the period. "
+                 "End with a caption that says clearly which parts are documented and which are imagined."),
+}
+
+
 def story_context(series: dict, cast: list[dict], previous: list[dict], direction: str, number: int, page_count: int, max_per_page: int) -> str:
     """Le contexte commun à tous les appels du scénariste pour cet épisode."""
     so_far = "\n".join(f'Episode {p["number"]}, "{p["title"]}": {p["summary"]}' for p in previous) or "(this is the first episode)"
@@ -75,6 +92,7 @@ def story_context(series: dict, cast: list[dict], previous: list[dict], directio
         f"{wish}\n"
         f"This is episode {number}, {page_count} pages. Show at most {max_per_page} of the characters on any single page; "
         "every character listed must get at least one real moment in the episode."
+        + (f"\nEducational format: {TEMPLATES[series['template']]}" if series.get("template") in TEMPLATES else "")
     )
 
 

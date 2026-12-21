@@ -302,7 +302,7 @@ async def _write_script(session, episode: Episode, series: Series, cast: list[Ch
         .order_by(Episode.number.desc()).limit(8)
     )).all()
     context = prompts.story_context(
-        {"premise": series.premise, "title": series.title, "setting": series.setting, "style": series.style},
+        {"premise": series.premise, "title": series.title, "setting": series.setting, "style": series.style, "template": series.template},
         [{"slug": c.slug, "name": c.name, "role": c.role, "look": c.look} for c in cast],
         [{"number": n, "title": t, "summary": s} for n, t, s in reversed(previous)],
         episode.direction, episode.number, episode.page_count, max_per_page,

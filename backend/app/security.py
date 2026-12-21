@@ -65,6 +65,13 @@ async def verified_user(user: User = Depends(current_user)) -> User:
     return user
 
 
+async def adult_user(user: User = Depends(verified_user)) -> User:
+    """Paiement, partage public, galerie, concours : pas pour les comptes élèves (l'enseignant s'en charge)."""
+    if user.role == "eleve":
+        raise HTTPException(403, {"code": "student_account", "message": "Les comptes élèves n'ont pas accès à cette fonction : demandez à votre enseignant."})
+    return user
+
+
 async def admin_user(user: User = Depends(current_user)) -> User:
     if not user.is_admin:
         raise HTTPException(403, "Réservé aux administrateurs.")
